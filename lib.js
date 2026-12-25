@@ -1,13 +1,16 @@
 // Rene funksjoner: tolking av profilfil, prompt, datoer og øktvalg.
 const clean = s => s.replace(/^\s*(?:[-*•>]\s+)*/, '').replace(/\*\*/g, '').trim().replace(/^["“«]([^"“”«»]*)["”»]$/, "$1");
 const findArea = s => Object.keys(AREAS).find(a => s.toLowerCase().includes(a.toLowerCase()));
-const KEYS = { 'nivå': 'level', forklaring: 'why', eksempel: 'example', bedre: 'better', oppgave: 'task', setning: 'text', a: 'a', b: 'b', c: 'c', d: 'd', riktig: 'right', forslag: 'suggestion', hint: 'hint' };
+const KEYS = { 'nivå': 'level', forklaring: 'why', eksempel: 'example', bedre: 'better', oppgave: 'task', setning: 'text', a: 'a', b: 'b', c: 'c', d: 'd', riktig: 'right', nesten: 'near', forslag: 'suggestion', hint: 'hint' };
 const LEVELS = { svak: 1, ujevn: 2, grei: 3, god: 4, sterk: 5 };
 // Tar imot både ord og tall, så eldre profiler fortsatt virker. Null betyr at nivået mangler.
 function levelOf(s) {
   const t = (s || '').toLowerCase(), w = Object.keys(LEVELS).find(k => t.startsWith(k)), n = parseInt(t, 10);
   return w ? LEVELS[w] : n >= 1 && n <= 5 ? n : null;
 }
+
+// «Nesten: A, C» er svar som er god norsk, men som ikke passer best.
+const nearOf = (s, options, answer) => ((s || '').toLowerCase().match(/\b[a-d]\b/g) || []).map(c => 'abcd'.indexOf(c)).filter(i => i < options.length && i !== answer);
 
 function parseProfile(md) {
   const p = { summary: '', strengths: [], weaknesses: [], exercises: [], skipped: 0 };
@@ -45,7 +48,7 @@ function parseProfile(md) {
     const options = [i.a, i.b, i.c, i.d].filter(Boolean);
     const answer = 'abcd'.indexOf((i.right || '').trim().charAt(0).toLowerCase() || '?');
     const base = { area, task: i.task || '', text: i.text || '', why: i.why || '', hint: i.hint || '' };
-    if (options.length > 1 && answer >= 0 && answer < options.length) p.exercises.push({ ...base, type: 'velg', task: base.task || 'Velg det beste svaret.', options, answer });
+    if (options.length > 1 && answer >= 0 && answer < options.length) p.exercises.push({ ...base, type: 'velg', task: base.task || 'Velg det beste svaret.', options, answer, near: nearOf(i.near, options, answer) });
     else if (!options.length && i.suggestion && base.text) p.exercises.push({ ...base, type: 'skriv', task: base.task || 'Skriv om setningen.', suggestion: i.suggestion });
     else p.skipped++;
   }
@@ -64,7 +67,8 @@ Slik gjør du det:
 5. Vær ærlig og konkret. Eksemplene skal være ekte sitater fra meg.
 6. Lag ${Object.keys(AREAS).length * 3} øvelser: tre for hvert område, to av typen «velg» og én av typen «skriv». Bygg dem på ord og temaer jeg faktisk bruker. Følg norske regler for rettskriving og komma.
    Bare ett alternativ skal kunne være riktig. Sett hvert alternativ inn i setningen og prøv å forsvare det. Kan flere forsvares, så gjør spørsmålet tydeligere eller bytt alternativer. Spør aldri bare hvilket ord som er «best» eller «mest presist», men si hva ordet skal vise, for eksempel «Hvilket ord viser at hun hadde det travelt?». Riktig svar skal stå på ulik plass.
-   Gjør øvelsene krevende. De gale alternativene skal være fristende: ord med nesten samme betydning, ord som ofte forveksles, eller vanlige skrivefeil. Unngå alternativer som er åpenbart feil. Forklaringen skal si hvorfor de andre ikke passer.
+   Gjør øvelsene krevende. De gale alternativene skal være fristende: ord med nesten samme betydning, ord som ofte forveksles, eller vanlige skrivefeil. Unngå alternativer som er åpenbart feil. Alle alternativene skal være grammatisk riktige i setningen, unntatt i oppgaver om komma og skrivefeil. Forklaringen skal si hvorfor de andre ikke passer.
+   På linjen «Nesten» skriver du bokstavene til alternativer som er god norsk, men som ikke svarer like godt på spørsmålet. Dropp linjen hvis ingen er det.
 7. Bruk enkelt språk som en 12-åring forstår. Hver setning i øvelsene skal ha høyst 15 ord. Be om én ting om gangen, og unngå grammatiske faguttrykk.
 8. Ikke ta med navn, adresser, helseopplysninger eller andre private detaljer.
 ${progress ? `9. Jeg har allerede øvd: ${progress}. Gjør øvelsene litt vanskeligere der det går bra.\n` : ''}
@@ -101,7 +105,8 @@ function pickSession(all, srs, focus, size = 5) {
   const rest = shuffle(all.filter(x => !due.includes(x))).sort((a, b) => rank(a) - rank(b));
   return shuffle([...due, ...rest].slice(0, size)).sort((a, b) => (a.type === 'skriv') - (b.type === 'skriv'));
 }
-function schedule(old, ok) {
+function schedule(old, ok, near) {
+  if (near) return { box: old ? old.box : 0, due: day(1) }; // ikke feil, bare prøv igjen i morgen
   const box = ok ? Math.min((old ? old.box : 0) + 1, 5) : 0;
   return { box, due: day([1, 2, 4, 8, 16, 30][box]) };
 }
