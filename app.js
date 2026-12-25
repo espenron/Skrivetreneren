@@ -12,7 +12,7 @@ const person = (i, locked) => drawPerson(i, state.look, locked);
 const TABS = { idag: 'I dag', spraket: 'Språket mitt', karakter: 'Karakter' };
 const AIS = { ChatGPT: 'https://chatgpt.com/', Claude: 'https://claude.ai/new', Gemini: 'https://gemini.google.com/app', Copilot: 'https://copilot.microsoft.com/', 'En annen': null };
 const touch = matchMedia('(pointer: coarse)').matches;
-let session = null, toastTimer, copied = false;
+let drawn = '', session = null, toastTimer, copied = false;
 
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => e.classList.remove('on'), 2200); }
 async function copy(text) {
@@ -101,13 +101,14 @@ const VIEWS = {
     const go = n => { state.step = n; save(); VIEWS.profil(); scrollTo(0, 0); };
     const step = state.ai ? state.step : 1, url = AIS[state.ai], name = url ? state.ai : 'KI-en din';
     const send = async () => { copied = await copy(buildPrompt(progressText(), state.texts)); go(2); };
-    const has = k => state.measured.some(m => m.ai === k);
+    const has = k => k !== 'En annen' && state.measured.some(m => m.ai === k);
+    const kinds = [...Object.keys(AIS).filter(k => AIS[k]), ...state.measured.map(m => m.ai).filter(k => !(k in AIS)), 'En annen'];
     const top = `<div class="row"><button class="link" id="back">Tilbake</button><span class="dots" role="img" aria-label="Steg ${step} av 3">${[1, 2, 3].map(n => `<i class="${n <= step ? 'on' : ''}"></i>`).join('')}</span></div>`;
     if (step === 1) {
-      main.innerHTML = `${top}<h1>${state.profile ? 'Hvilken KI vil du spørre?' : 'Hvilken KI bruker du mest?'}</h1><p class="soft">${state.profile ? 'Svar fra flere KI-er blir til én profil.' : 'Den kjenner allerede måten du skriver på.'}</p>${Object.keys(AIS).map(k => `<button class="pick" data-ai="${k}"><strong>${k}</strong>${has(k) ? '<small class="soft">Lagt til. Trykk for å oppdatere.</small>' : ''}</button>`).join('')}
+      main.innerHTML = `${top}<h1>${state.profile ? 'Hvilken KI vil du spørre?' : 'Hvilken KI bruker du mest?'}</h1><p class="soft">${state.profile ? 'Svar fra flere KI-er blir til én profil.' : 'Den kjenner allerede måten du skriver på.'}</p>${kinds.map(k => `<button class="pick" data-ai="${esc(k)}"><strong>${esc(k)}</strong>${has(k) ? '<small class="soft">Lagt til. Trykk for å oppdatere.</small>' : ''}</button>`).join('')}
         <form id="other" hidden><label for="ainame">Hva heter den?</label><input id="ainame" maxlength="30" autocomplete="off" required><button class="btn">Videre</button></form>
         <a class="pick extra" href="#tekster"><strong>${state.texts.length ? 'Dine egne tekster er med' : 'Legg ved egne tekster'}</strong><small class="soft">${state.texts.length ? 'Se eller endre dem' : 'Valgfritt. Gjør svaret bedre.'}</small></a>`;
-      main.querySelectorAll('[data-ai]').forEach(b => b.onclick = () => { if (!AIS[b.dataset.ai]) { $('#other').hidden = false; $('#ainame').focus(); return; } state.ai = b.dataset.ai; send(); });
+      main.querySelectorAll('[data-ai]').forEach(b => b.onclick = () => { if (b.dataset.ai === 'En annen') { $('#other').hidden = false; $('#ainame').focus(); return; } state.ai = b.dataset.ai; send(); });
       $('#other').onsubmit = e => { e.preventDefault(); const n = $('#ainame').value.trim(); if (n) { state.ai = Object.keys(AIS).find(k => AIS[k] && k.toLowerCase() === n.toLowerCase()) || n; send(); } };
     } else if (step === 2) {
       main.innerHTML = `${top}<h1>Lim inn og send</h1>${copied ? `<p>Vi har kopiert et spørsmål${state.texts.length ? ' og tekstene dine' : ''} for deg. ${touch ? 'Hold fingeren i skrivefeltet og velg «Lim inn».' : `Trykk ${/Mac/.test(navigator.platform) ? 'Cmd' : 'Ctrl'} + V i skrivefeltet.`}</p>` : '<p>Kopier spørsmålet først.</p>'}${state.texts.length ? `<p class="soft">Når du sender, får ${name} tekstene dine.</p>` : ''}
@@ -129,7 +130,7 @@ const VIEWS = {
         if (!importProfile(t)) manual();
       };
       $('#use').onclick = () => importProfile($('#text').value);
-      $('#file').onchange = async e => { const f = e.target.files[0]; if (f) importProfile(await f.text()); e.target.value = ''; };
+      $('#file').onchange = async e => { const f = e.target.files[0]; if (f) importProfile(await decode(f)); e.target.value = ''; };
     }
     $('#back').onclick = () => { if (step === 1) location.hash = 'idag'; else go(step - 1); };
   },
@@ -142,6 +143,7 @@ const VIEWS = {
       <label for="own">Eller lim inn tekst</label><textarea id="own"></textarea><button class="btn alt" id="add" disabled>Legg til teksten</button>
       ${state.texts.length ? '<a class="btn" href="#profil">Videre</a>' : ''}
       <p class="soft small">Tekstene lagres bare på denne enheten. De sendes først når du limer dem inn hos KI-en du velger. Ta bort navn og private ting først.</p>`;
+    const redraw = () => { const t = $('#own').value; VIEWS.tekster(); $('#own').value = t; $('#add').disabled = !t.trim(); }; // det som er skrevet, skal ikke forsvinne
     const add = (name, text) => state.texts.push({ name, text: cut(text, MAX_WORDS) });
     $('#own').oninput = e => { $('#add').disabled = !e.target.value.trim(); };
     $('#add').onclick = () => { const t = tidy($('#own').value); add('«' + t.split(/\s+/).slice(0, 5).join(' ').slice(0, 40) + ' …»', t); save(); VIEWS.tekster(); toast('Lagt til'); };
@@ -149,10 +151,10 @@ const VIEWS = {
       const bad = [], files = [...e.target.files];
       for (const f of files) { const r = await readText(f); if (r.text) { state.texts = state.texts.filter(t => t.name !== f.name); add(f.name, r.text); } else bad.push([f.name, r.error]); }
       save(); if (location.hash !== '#tekster') return;
-      VIEWS.tekster(); if (files.length > bad.length) toast('Lagt til');
+      redraw(); if (files.length > bad.length) toast('Lagt til');
       if (bad.length) $('#msg').innerHTML = bad.map(([n, m]) => `<div class="fb no"><strong>${esc(n)}</strong><p>${m}</p></div>`).join('');
     };
-    main.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { state.texts.splice(+b.dataset.del, 1); save(); VIEWS.tekster(); });
+    main.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { state.texts.splice(+b.dataset.del, 1); save(); redraw(); });
   }
 };
 function openPlant(area) {
@@ -162,7 +164,7 @@ function openPlant(area) {
     ${w.example ? `<p class="bubble you"><small>Du skrev</small>${esc(w.example)}</p>` : ''}${w.example && w.better ? `<p class="bubble try"><small>Et forslag</small>${esc(w.better)}</p>` : ''}
     ${w.why ? `<details><summary>Hvorfor?</summary><p>${esc(w.why)}</p></details>` : ''}<p class="src">Bygger på: ${links(AREA_SOURCES[area])}</p><button class="btn" id="water">Øv på dette</button>`;
   d.querySelector('.close').onclick = () => d.close();
-  d.onclick = e => { if (e.target === d) d.close(); };
+  d.onclick = e => { const r = d.getBoundingClientRect(); if (e.target === d && (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right)) d.close(); };
   $('#water').onclick = () => { d.close(); state.focus = area; save(); startSession(); };
   d.showModal();
 }
@@ -173,7 +175,7 @@ function importProfile(md) {
   const own = md.includes('Lag en skriveprofil av meg');
   const p = parseProfile(own ? md.split(FORMAT.split('\n').pop()).slice(1).join('') : md);
   if (!p.weaknesses.length) {
-    $('#msg').innerHTML = `<div class="fb no"><strong>${own ? 'Dette er spørsmålet, ikke svaret.' : 'Dette ser ikke ut som svaret.'}</strong><p>${own ? 'Send det til KI-en først, og kopier det du får tilbake.' : 'Kopier hele svaret, og prøv igjen.'}</p></div>`;
+    $('#msg').innerHTML = `<div class="fb no"><strong>${own ? 'Dette er spørsmålet, ikke svaret.' : 'Dette ser ikke ut som svaret.'}</strong><p>${own ? 'Send det til KI-en først, og kopier det du får tilbake.' : 'Kopier hele svaret, og prøv igjen. Ba KI-en deg om å skrive noe først? Svar den, og kopier det du får etterpå.'}</p></div>`;
     return false;
   }
   const ai = state.ai || 'KI-en din';
@@ -190,7 +192,7 @@ function drawExercise() {
   $('#nav').hidden = true;
   main.innerHTML = `<div class="row"><span class="soft">${x.area}</span><button class="link" id="quit">Avslutt</button></div>
     <div class="track thin"><i style="width:${session.i / session.list.length * 100}%"></i></div>
-    <h1>${esc(x.task)}</h1><p class="quote card">${esc(x.text)}</p><div id="body"></div><div id="fb" aria-live="polite"></div>`;
+    <h1>${esc(x.task)}</h1>${x.text ? `<p class="quote card">${esc(x.text)}</p>` : ''}<div id="body"></div><div id="fb" aria-live="polite"></div>`;
   $('#quit').onclick = () => { session = null; render(); };
   scrollTo(0, 0); main.focus({ preventScroll: true });
   const finish = (ok, near) => {
@@ -249,8 +251,20 @@ function drawChrome(tab) {
 }
 function render() {
   session = null;
-  const tab = typeof VIEWS[location.hash.slice(1)] === 'function' ? location.hash.slice(1) : 'idag';
+  const hash = location.hash.slice(1), tab = Object.hasOwn(VIEWS, hash) && typeof VIEWS[hash] === 'function' ? hash : 'idag';
+  drawn = day();
   drawChrome(tab); $('#nav').hidden = tab === 'profil' || tab === 'tekster'; VIEWS[tab](); scrollTo(0, 0);
 }
 addEventListener('hashchange', render);
+// Lenker til siden man allerede er på gir ingen hashchange. Uten dette er menyen død etter en fullført økt.
+document.addEventListener('click', e => { const a = e.target.closest('a[href^="#"]'); if (a && a.hash === location.hash) { e.preventDefault(); render(); } });
+// Er appen åpen i to faner, skal den ene ikke skrive over fremgangen fra den andre.
+addEventListener('storage', e => {
+  if (e.key !== STORE && e.key !== null) return;
+  try { state = { ...fresh(), ...JSON.parse(e.newValue || '{}') }; } catch { return; }
+  migrate(state, k => learned(k).ok);
+  if (!session && !/profil|tekster/.test(location.hash)) render();
+});
+// Står appen åpen over natten, skal den vise den nye dagen.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !session && drawn !== day() && !/profil|tekster/.test(location.hash)) render(); });
 render();

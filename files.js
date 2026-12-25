@@ -28,6 +28,14 @@ function wordText(xml) {
 const odtText = xml => [...new DOMParser().parseFromString(xml, 'application/xml').querySelectorAll('*')].filter(n => n.nodeName === 'text:p' || n.nodeName === 'text:h').map(n => n.textContent).join('\n');
 const tidy = t => t.replace(/\r/g, '').replace(/[ \t\u00a0]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
+// Eldre tekstfiler fra Windows er ikke UTF-8. Uten dette blir æ, ø og å ødelagt.
+async function decode(file) {
+  const u = new Uint8Array(await file.arrayBuffer());
+  if (u[0] === 0xff && u[1] === 0xfe) return new TextDecoder('utf-16le').decode(u);
+  if (u[0] === 0xfe && u[1] === 0xff) return new TextDecoder('utf-16be').decode(u);
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(u); } catch { return new TextDecoder('windows-1252').decode(u); }
+}
+
 // Gir { text } eller { error } med en setning brukeren kan gjøre noe med.
 async function readText(file) {
   const ext = (file.name.match(/\.([^.]+)$/) || [])[1] || '', kind = ext.toLowerCase();
@@ -35,7 +43,7 @@ async function readText(file) {
   if (!['docx', 'odt', 'txt', 'md', 'markdown'].includes(kind)) return { error: 'Denne filtypen virker ikke. Kopier teksten og lim den inn.' };
   if (file.size > MAX_FILE) return { error: 'Filen er for stor. Kopier en del av teksten og lim den inn.' };
   try {
-    const text = tidy(kind === 'docx' ? wordText(await unzip(await file.arrayBuffer(), 'word/document.xml')) : kind === 'odt' ? odtText(await unzip(await file.arrayBuffer(), 'content.xml')) : await file.text());
+    const text = tidy(kind === 'docx' ? wordText(await unzip(await file.arrayBuffer(), 'word/document.xml')) : kind === 'odt' ? odtText(await unzip(await file.arrayBuffer(), 'content.xml')) : await decode(file));
     return text ? { text } : { error: 'Fant ingen tekst i filen.' };
   } catch { return { error: 'Klarte ikke å lese filen. Kopier teksten og lim den inn.' }; }
 }

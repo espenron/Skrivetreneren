@@ -16,8 +16,14 @@ const nearOf = (s, options, answer) => ((s || '').toLowerCase().match(/\b[a-d]\b
 function sourceOf(s, area) {
   const t = (s || '').toLowerCase(), k = Object.keys(SOURCES).find(k => t.replace(/[\s-]+/g, '_').includes(k));
   const w = t.replace(/\(?ordb[oø]kene\.no\)?/g, '').match(/ordbok[a-zæøå]*[^a-zæøå]+([a-zæøåéèòô][a-zæøåéèòô -]*)/);
-  if (k) return SOURCES[k].areas.includes(area) ? [SOURCES[k]] : [];
-  return w && ORD_AREAS.includes(area) ? [ord(w[1].trim())] : [];
+  if (w) return ORD_AREAS.includes(area) ? [ord(w[1].trim())] : []; // først, ellers blir «flytte» lest som kilden «flyt»
+  return k && SOURCES[k].areas.includes(area) ? [SOURCES[k]] : [];
+}
+
+// «Riktig: B», «Riktig: Alternativ B» eller selve svaret skrevet ut.
+function answerOf(s, options) {
+  const t = (s || '').trim().toLowerCase(), whole = options.findIndex(o => o.toLowerCase() === t), m = t.match(/^(?:(?:alternativ|svar)\s+)?([a-d])(?![a-zæøå])/);
+  return whole >= 0 ? whole : m ? 'abcd'.indexOf(m[1]) : -1;
 }
 
 function parseProfile(md) {
@@ -54,7 +60,7 @@ function parseProfile(md) {
       continue;
     }
     const options = [i.a, i.b, i.c, i.d].filter(Boolean);
-    const answer = 'abcd'.indexOf((i.right || '').trim().charAt(0).toLowerCase() || '?');
+    const answer = answerOf(i.right, options);
     const base = { area, task: i.task || '', text: i.text || '', why: i.why || '', hint: i.hint || '', src: sourceOf(i.source, area), own: true };
     if (options.length > 1 && answer >= 0 && answer < options.length) p.exercises.push({ ...base, type: 'velg', task: base.task || 'Velg det beste svaret.', options, answer, near: nearOf(i.near, options, answer) });
     else if (!options.length && i.suggestion && base.text) p.exercises.push({ ...base, type: 'skriv', task: base.task || 'Skriv om setningen.', suggestion: i.suggestion });
@@ -151,6 +157,7 @@ function pickSession(all, srs, focus, size = 5) {
 }
 function schedule(old, ok, near) {
   if (near) return { box: old ? old.box : 0, due: day(1) }; // ikke feil, bare prøv igjen i morgen
+  if (ok && old && old.due > day()) return old; // øvd før tiden: ellers ville «Øv mer» skjøvet øvingen ukevis fram
   const box = ok ? Math.min((old ? old.box : 0) + 1, 5) : 0;
   return { box, due: day([1, 2, 4, 8, 16, 30][box]) };
 }
@@ -189,7 +196,7 @@ const RANKS = [
 ];
 // Hver kategori har sin egen poengsum. Snittet av alle bestemmer yrket, så én sterk kategori er ikke nok alene.
 const AREA_BASE = [5, 25, 45, 65, 85]; // startpunkt for svak til sterk. Det siste stykket må øves inn.
-const GAIN = 3, GROWTH_CAP = 30; // øving alene løfter en plante omtrent tre trinn, så trengs en ny måling
+const GAIN = 3, GROWTH_CAP = 30; // øving alene løfter en plante omtrent seks trinn, så trengs en ny måling
 const mean = a => a.reduce((s, n) => s + n, 0) / a.length;
 const mapAreas = f => Object.fromEntries(Object.keys(AREAS).map(a => [a, f(a)]));
 const emptyGarden = () => mapAreas(() => ({ base: 0, growth: 0 }));
