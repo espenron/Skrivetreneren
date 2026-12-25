@@ -77,3 +77,21 @@ summary{cursor:pointer;color:var(--blue);font-weight:700;padding:8px 0}
 .answer mark{display:block;width:max-content;margin-left:auto;font-weight:700}
 .file{position:relative;display:inline-block}.file:focus-within{outline:3px solid var(--mark)}
 .two-up .chip{flex:1}
+.tip{display:flex;align-items:center;gap:14px;margin:4px 0 16px}.tip .person{width:92px;flex:none}
+.tip p{position:relative;background:var(--card);border:2px solid var(--line);border-radius:18px;padding:12px 16px;margin:0}
+.garden{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:14px}@media (min-width:560px){.garden{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.plot{font:inherit;color:inherit;cursor:pointer;text-align:center;border:2px solid transparent;border-radius:22px;padding:14px 8px 12px;background:var(--card);background:color-mix(in srgb,var(--c) 17%,var(--card));transition:transform .15s}
+.plot:hover{transform:translateY(-3px)}.plot:active{transform:scale(.97)}.plot.now{border-color:var(--c)}
+.plot strong,.plot span{display:block}.plot span{font-size:.9rem;color:var(--soft)}.plot.now span{color:var(--ink);font-weight:700}
+.plant{display:block;width:88px;height:auto;margin:0 auto 6px}
+.sway{transform-origin:50px 88px;animation:sway 4s ease-in-out infinite alternate}.plot:nth-child(even) .sway{animation-delay:-2s}
+@keyframes sway{from{transform:rotate(-2.5deg)}to{transform:rotate(2.5deg)}}
+@media (prefers-reduced-motion:reduce){.sway{animation:none}}
+dialog{width:min(440px,100%);max-height:88vh;overflow:auto;border:0;border-radius:24px;padding:20px;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:#0b1f1c99}dialog h2{margin:.2em 0;font-size:1.4rem}dialog .plant{width:120px}
+@media (max-width:559px){dialog{margin:auto 0 0;max-width:100%;border-radius:24px 24px 0 0;padding-bottom:calc(20px + env(safe-area-inset-bottom))}}
+.close{float:right;width:44px;height:44px;border:0;border-radius:50%;background:var(--bg);color:var(--ink);font-size:1.5rem;line-height:1;cursor:pointer}
+.close{position:absolute;right:16px;top:16px}
+.bubble{border-radius:18px;padding:10px 14px;margin:10px 0;max-width:88%}.bubble small{display:block;font-weight:700;opacity:.8}
+.you{background:var(--no-bg);border-bottom-left-radius:4px}.try{background:var(--ok-bg);margin-left:auto;border-bottom-right-radius:4px}
+.grown{display:flex;flex-wrap:wrap;justify-content:center;gap:16px;text-align:center}
