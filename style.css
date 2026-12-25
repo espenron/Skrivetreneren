@@ -105,3 +105,5 @@ dialog::backdrop{background:#0b1f1c99}dialog h2{margin:.2em 0;font-size:1.4rem}
 .plain{list-style:none;padding:0}.plain.card{padding:6px 18px}.plain li{display:flex;justify-content:space-between;align-items:center;gap:12px}.plain span{overflow-wrap:anywhere;min-width:0}
 input:not([type=file]){width:100%;font:inherit;color:inherit;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px}
 .extra{text-decoration:none;border-style:dashed;margin-top:22px}.pick small{display:block}
+.trio{display:flex;justify-content:center;gap:6px}.stage .trio .person{width:30%;max-width:120px;margin:0}
+.intro{list-style:none;counter-reset:n;padding:8px 18px}.intro li{counter-increment:n;position:relative;padding:10px 0 10px 46px}.intro li::before{content:counter(n);position:absolute;left:0;top:13px;width:32px;height:32px;border-radius:50%;background:var(--blue);color:var(--on);font-weight:800;display:grid;place-items:center}.intro strong,.intro span{display:block}.intro span{color:var(--soft)}

@@ -24,6 +24,9 @@ async function copy(text) {
   toast(ok ? 'Kopiert' : 'Kunne ikke kopiere. Prøv igjen.');
   return ok;
 }
+// Nye brukere må hente svaret fra sin egen KI før de kan øve. Den som allerede har øvd eller har en profil, merker ingenting.
+const isNew = () => !state.profile && !Object.keys(state.log).length && !Object.keys(state.srs).length;
+const APPLE = (/iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) && !navigator.standalone;
 const suggested = () => state.profile ? state.profile.weaknesses.slice(0, 3).map(w => w.area) : [];
 const focus = () => state.focus || suggested()[0] || 'Presisjon';
 // Personlige øvinger uten en kjent kilde brukes ikke.
@@ -53,7 +56,14 @@ const plantBar = k => `<i class="grow"><i style="width:${Math.max(6, partOf(STAG
 const step = (area, i, fit) => `<div>${drawPlant(area, i, fit)}<em class="kind">${STAGES[i].name}</em></div>`;
 
 const VIEWS = {
+  velkommen() {
+    main.innerHTML = `<div class="stage"><div class="trio">${[[1, 'jente', 5, 0], [11, 'gutt', 0, 3], [19, 'jente', 1, 1]].map(([i, kind, hair, skin]) => drawPerson(i, { kind, hair, skin })).join('')}</div><h1>Bli bedre til å skrive</h1><p class="soft">Øv noen minutter hver dag. Slik kommer du i gang:</p></div>
+      <ol class="intro card"><li><strong>Velg KI-en du bruker</strong><span>For eksempel ChatGPT. Du får et ferdig spørsmål.</span></li><li><strong>Send spørsmålet til den</strong><span>Kopier svaret, og lim det inn her.</span></li><li><strong>Få karakteren din</strong><span>Så kan du begynne å øve.</span></li></ol>
+      ${APPLE ? '<p class="fb info"><strong>Gjør dette først:</strong> Trykk på del-knappen i Safari, og velg «Legg til på Hjem-skjerm». Åpne appen derfra, så tar du bedre vare på fremgangen din.</p>' : ''}
+      <a class="btn" href="#profil">Kom i gang</a><p class="center soft small">Fremgangen din lagres bare på denne enheten. Andre som bruker appen på sin egen enhet, kan ikke se den.</p>`;
+  },
   idag() {
+    if (isNew()) { VIEWS.velkommen(); return; }
     const done = state.log[day()], at = rankIndex(score());
     main.innerHTML = `<div class="stage home">${state.profile ? `<a href="#karakter">${person(at)}</a><h1>${RANKS[at].name}</h1>${bar(score())}<p class="soft">${hint()}</p>`
       : `${person(0, true)}<h1>Hvem er du?</h1><p class="soft">Finn karakteren som passer språket ditt.</p>`}</div>
@@ -83,10 +93,12 @@ const VIEWS = {
     if (!state.profile) { VIEWS.idag(); return; }
     const at = rankIndex(score()), x = RANKS[at];
     main.innerHTML = `<div class="stage">${person(at)}<h1>${x.name}</h1><p><strong>Du bruker språket som ${x.name === 'Avisbud' ? 'et' : 'en'} ${x.name.toLowerCase()}.</strong><br>${x.line}</p>${bar(score())}</div>
+      ${Object.keys(state.log).length ? '' : '<button class="btn" id="first">Start første øving</button>'}
       <details class="card area" id="looks" ${VIEWS.open || !state.look.kind ? 'open' : ''}><summary><strong>Lag figuren din</strong></summary><div class="looks two-up">${[['gutt', 'Gutt'], ['jente', 'Jente']].map(([k, t]) => `<button class="chip" data-kind="${k}" aria-pressed="${state.look.kind === k}">${t}</button>`).join('')}</div>
       <p class="soft">Frisyre</p><div class="looks">${HAIRS.map((h, i) => `<button class="chip" data-hair="${i}" aria-pressed="${state.look.hair === i}">${h}</button>`).join('')}</div>
       <p class="soft">Hudfarge</p><div class="looks">${SKINS.map((c, i) => `<button class="dot" data-skin="${i}" style="background:${c}" aria-label="Hudfarge ${i + 1}" aria-pressed="${state.look.skin === i}"></button>`).join('')}</div></details>
       <h2>Garderoben</h2><p class="soft">Yrkene er en lek. De viser hvor langt du har kommet.</p><div class="closet">${RANKS.map((k, i) => `<div class="card ${i === at ? 'now' : ''}">${person(i, i > at)}<strong>${i > at ? 'Låst' : k.name}</strong></div>`).join('')}</div>`;
+    if ($('#first')) $('#first').onclick = startSession;
     const redraw = () => { save(); const y = scrollY; VIEWS.open = true; VIEWS.karakter(); VIEWS.open = false; scrollTo(0, y); };
     main.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => {
       state.look.kind = b.dataset.kind;
@@ -251,9 +263,9 @@ function drawChrome(tab) {
 }
 function render() {
   session = null;
-  const hash = location.hash.slice(1), tab = Object.hasOwn(VIEWS, hash) && typeof VIEWS[hash] === 'function' ? hash : 'idag';
+  const hash = location.hash.slice(1), tab = Object.hasOwn(VIEWS, hash) && typeof VIEWS[hash] === 'function' && (!isNew() || hash === 'profil' || hash === 'tekster') ? hash : 'idag';
   drawn = day();
-  drawChrome(tab); $('#nav').hidden = tab === 'profil' || tab === 'tekster'; VIEWS[tab](); scrollTo(0, 0);
+  drawChrome(tab); $('#nav').hidden = tab === 'profil' || tab === 'tekster' || isNew(); VIEWS[tab](); scrollTo(0, 0);
 }
 addEventListener('hashchange', render);
 // Lenker til siden man allerede er på gir ingen hashchange. Uten dette er menyen død etter en fullført økt.
