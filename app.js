@@ -82,11 +82,11 @@ const VIEWS = {
   karakter() {
     if (!state.profile) { VIEWS.idag(); return; }
     const at = rankIndex(score()), x = RANKS[at];
-    main.innerHTML = `<div class="stage">${person(at)}<h1>${x.name}</h1><p>${x.line}</p>${bar(score())}</div>
+    main.innerHTML = `<div class="stage">${person(at)}<h1>${x.name}</h1><p><strong>Du bruker språket som ${x.name === 'Avisbud' ? 'et' : 'en'} ${x.name.toLowerCase()}.</strong><br>${x.line}</p>${bar(score())}</div>
       <details class="card area" id="looks" ${VIEWS.open || !state.look.kind ? 'open' : ''}><summary><strong>Lag figuren din</strong></summary><div class="looks two-up">${[['gutt', 'Gutt'], ['jente', 'Jente']].map(([k, t]) => `<button class="chip" data-kind="${k}" aria-pressed="${state.look.kind === k}">${t}</button>`).join('')}</div>
       <p class="soft">Frisyre</p><div class="looks">${HAIRS.map((h, i) => `<button class="chip" data-hair="${i}" aria-pressed="${state.look.hair === i}">${h}</button>`).join('')}</div>
       <p class="soft">Hudfarge</p><div class="looks">${SKINS.map((c, i) => `<button class="dot" data-skin="${i}" style="background:${c}" aria-label="Hudfarge ${i + 1}" aria-pressed="${state.look.skin === i}"></button>`).join('')}</div></details>
-      <h2>Garderoben</h2><div class="closet">${RANKS.map((k, i) => `<div class="card ${i === at ? 'now' : ''}">${person(i, i > at)}<strong>${i > at ? 'Låst' : k.name}</strong></div>`).join('')}</div>`;
+      <h2>Garderoben</h2><p class="soft">Yrkene er en lek. De viser hvor langt du har kommet.</p><div class="closet">${RANKS.map((k, i) => `<div class="card ${i === at ? 'now' : ''}">${person(i, i > at)}<strong>${i > at ? 'Låst' : k.name}</strong></div>`).join('')}</div>`;
     const redraw = () => { save(); const y = scrollY; VIEWS.open = true; VIEWS.karakter(); VIEWS.open = false; scrollTo(0, y); };
     main.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => {
       state.look.kind = b.dataset.kind;
