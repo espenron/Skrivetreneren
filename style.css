@@ -99,3 +99,4 @@ dialog::backdrop{background:#0b1f1c99}dialog h2{margin:.2em 0;font-size:1.4rem}d
 .plot:last-child:nth-child(odd){grid-column:1/-1}
 .ex{margin:4px 0 10px;line-height:1.35}.ex s,.ex b{display:block;font-size:.88rem}.ex s{color:var(--soft);font-weight:400}.ex b{color:var(--ink);font-weight:700}
 .grow{display:block;height:8px;width:100%;max-width:200px;margin:0 auto;border-radius:9px;background:var(--card);box-shadow:inset 0 0 0 1px var(--line);overflow:hidden}.grow i{display:block;height:100%;border-radius:9px;background:var(--c)}
+.kind{display:block;font-style:normal;font-size:.88rem;color:var(--soft);margin-bottom:6px}.grown>div{max-width:150px}

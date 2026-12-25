@@ -60,7 +60,7 @@ const VIEWS = {
     const dry = areas.reduce((m, k) => (areaScore(state.garden, k) < areaScore(state.garden, m) ? k : m));
     main.innerHTML = `<h1>Språkhagen din</h1>
       <div class="tip">${p ? person(rankIndex(score())) : ''}<p>${p ? (stageOf(dry) === STAGES.length - 1 ? 'Hele skogen er din!' : `<strong>${dry}</strong> trenger mest vann. Alle plantene bestemmer yrket ditt sammen.`) : 'Trykk på en plante. Den vokser når du øver.'}</p></div>
-      <div class="garden">${areas.map(k => `<button class="plot ${focus() === k ? 'now' : ''}" data-area="${k}" style="--c:${PLANTS[k].c}">${drawPlant(k, stageOf(k))}<strong>${k}</strong><span class="ex"><s>${EXAMPLES[k][0]}</s><b>${EXAMPLES[k][1]}</b></span>${plantBar(k)}</button>`).join('')}</div>
+      <div class="garden">${areas.map(k => `<button class="plot ${focus() === k ? 'now' : ''}" data-area="${k}" style="--c:${PLANTS[k].c}">${drawPlant(k, stageOf(k))}<em class="kind">${STAGES[stageOf(k)].name}</em><strong>${k}</strong><span class="ex"><s>${EXAMPLES[k][0]}</s><b>${EXAMPLES[k][1]}</b></span>${plantBar(k)}</button>`).join('')}</div>
       ${p && p.strengths.length ? `<details class="card area"><summary><strong>Dette er du god på</strong></summary><ul>${p.strengths.map(s => `<li>${esc(s)}</li>`).join('')}</ul></details>` : ''}
       <a class="btn alt" href="#profil">${p ? 'Mål språket på nytt' : 'Finn karakteren min'}</a>
       <p class="center soft small">Alt lagres bare på denne enheten. <button class="link" id="reset">Slett alt</button></p>
@@ -197,7 +197,7 @@ function drawDone() {
   const how = ok === list.length ? 'Alt satt!' : ok >= list.length / 2 ? 'Bra jobbet!' : 'Bra at du øvde!';
   main.innerHTML = `<div class="stage">${state.profile ? person(at) : ''}<h1>${up ? 'Nytt antrekk! Du er ' + RANKS[at].name.toLowerCase() : how}</h1>
     ${state.profile ? bar(score(), up ? RANKS[at].min : from) + `<p class="soft">${hint()}</p>` : `<p class="soft">Du har øvd ${n} ${n === 1 ? 'dag' : 'dager på rad'}.</p>`}</div>
-    ${grown.length ? `<div class="grown">${grown.map(k => `<div>${drawPlant(k, stageOf(k))}<strong>${k} vokste!</strong></div>`).join('')}</div>` : ''}<button class="btn" id="home">Ferdig</button>`;
+    ${grown.length ? `<div class="grown">${grown.map(k => `<div>${drawPlant(k, stageOf(k))}<strong>${k} vokste til ${STAGES[stageOf(k)].name.toLowerCase()}!</strong></div>`).join('')}</div>` : ''}<button class="btn" id="home">Ferdig</button>`;
   runBars();
   $('#home').onclick = () => { location.hash = 'idag'; render(); };
 }
