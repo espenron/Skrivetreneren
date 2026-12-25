@@ -76,3 +76,4 @@ summary{cursor:pointer;color:var(--blue);font-weight:700;padding:8px 0}
 .answer span{display:block;height:10px;border-radius:9px;background:var(--line);margin:0 0 12px}.answer span:nth-child(2){width:85%}.answer span:nth-child(3){width:60%}
 .answer mark{display:block;width:max-content;margin-left:auto;font-weight:700}
 .file{position:relative;display:inline-block}.file:focus-within{outline:3px solid var(--mark)}
+.two-up .chip{flex:1}

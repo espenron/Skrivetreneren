@@ -1,5 +1,5 @@
 const STORE = 'skrivetreneren-v1';
-const fresh = () => ({ profile: null, focus: null, log: {}, srs: {}, rank: null, look: { skin: 1, hair: 0 }, step: 1, ai: null });
+const fresh = () => ({ profile: null, focus: null, log: {}, srs: {}, rank: null, look: { skin: 1, hair: 0, kind: null }, step: 1, ai: null });
 let state = fresh();
 try { state = { ...state, ...JSON.parse(localStorage.getItem(STORE) || '{}') }; } catch { /* starter på nytt */ }
 if (state.profile && !state.rank) state.rank = measure(null, state.profile);
@@ -64,12 +64,18 @@ const VIEWS = {
     if (!state.rank) { VIEWS.idag(); return; }
     const at = rankIndex(state.rank), x = RANKS[at];
     main.innerHTML = `<div class="stage">${person(at)}<h1>${x.name}</h1><p>${x.line}</p>${bar(state.rank)}</div>
-      <details class="card area" id="looks" ${VIEWS.open ? 'open' : ''}><summary><strong>Endre utseende</strong></summary><div class="looks">${SKINS.map((c, i) => `<button class="dot" data-skin="${i}" style="background:${c}" aria-label="Hudfarge ${i + 1}" aria-pressed="${state.look.skin === i}"></button>`).join('')}</div>
-      <div class="looks">${HAIRS.map((h, i) => `<button class="chip" data-hair="${i}" aria-pressed="${state.look.hair === i}">${h}</button>`).join('')}</div></details>
+      <details class="card area" id="looks" ${VIEWS.open || !state.look.kind ? 'open' : ''}><summary><strong>Lag figuren din</strong></summary><div class="looks two-up">${[['gutt', 'Gutt'], ['jente', 'Jente']].map(([k, t]) => `<button class="chip" data-kind="${k}" aria-pressed="${state.look.kind === k}">${t}</button>`).join('')}</div>
+      <p class="soft">Frisyre</p><div class="looks">${HAIRS.map((h, i) => `<button class="chip" data-hair="${i}" aria-pressed="${state.look.hair === i}">${h}</button>`).join('')}</div>
+      <p class="soft">Hudfarge</p><div class="looks">${SKINS.map((c, i) => `<button class="dot" data-skin="${i}" style="background:${c}" aria-label="Hudfarge ${i + 1}" aria-pressed="${state.look.skin === i}"></button>`).join('')}</div></details>
       <h2>Garderoben</h2><div class="closet">${RANKS.map((k, i) => `<div class="card ${i === at ? 'now' : ''}">${person(i, i > at)}<strong>${i > at ? 'Låst' : k.name}</strong></div>`).join('')}</div>`;
     const redraw = () => { save(); const y = scrollY; VIEWS.open = true; VIEWS.karakter(); VIEWS.open = false; scrollTo(0, y); };
+    main.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => {
+      state.look.kind = b.dataset.kind;
+      if (!state.look.picked) state.look.hair = b.dataset.kind === 'jente' ? 1 : 0; // forslag til man velger selv
+      redraw();
+    });
     main.querySelectorAll('[data-skin]').forEach(b => b.onclick = () => { state.look.skin = +b.dataset.skin; redraw(); });
-    main.querySelectorAll('[data-hair]').forEach(b => b.onclick = () => { state.look.hair = +b.dataset.hair; redraw(); });
+    main.querySelectorAll('[data-hair]').forEach(b => b.onclick = () => { state.look.hair = +b.dataset.hair; state.look.picked = true; redraw(); });
   },
   // Tre korte steg. Steget lagres, fordi mobilen kan laste siden på nytt når man kommer tilbake fra KI-appen.
   profil() {
