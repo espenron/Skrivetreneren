@@ -1,7 +1,8 @@
 const STORE = 'skrivetreneren-v1';
-const fresh = () => ({ profile: null, focus: null, log: {}, srs: {}, garden: null, look: { skin: 1, hair: 0, kind: null }, step: 1, ai: null });
+const fresh = () => ({ profile: null, focus: null, log: {}, srs: {}, garden: null, look: { skin: 1, hair: 0, kind: null }, step: 1, ai: null, measured: [], texts: [] });
 let state = fresh();
 try { state = { ...state, ...JSON.parse(localStorage.getItem(STORE) || '{}') }; } catch { /* starter på nytt */ }
+if (state.profile && !state.measured.length) state.measured = [{ ai: state.ai || 'KI-en din', profile: state.profile }]; // eldre versjoner hadde bare ett svar
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch { toast('Fikk ikke lagret fremgangen'); } };
 
 const $ = s => document.querySelector(s);
@@ -9,7 +10,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const main = $('#main');
 const person = (i, locked) => drawPerson(i, state.look, locked);
 const TABS = { idag: 'I dag', spraket: 'Språket mitt', karakter: 'Karakter' };
-const AIS = { ChatGPT: 'https://chatgpt.com/', Claude: 'https://claude.ai/new', Gemini: 'https://gemini.google.com/app', 'En annen': null };
+const AIS = { ChatGPT: 'https://chatgpt.com/', Claude: 'https://claude.ai/new', Gemini: 'https://gemini.google.com/app', Copilot: 'https://copilot.microsoft.com/', 'En annen': null };
 const touch = matchMedia('(pointer: coarse)').matches;
 let session = null, toastTimer, copied = false;
 
@@ -69,10 +70,13 @@ const VIEWS = {
       <div class="tip">${p ? person(rankIndex(score())) : ''}<p>${p ? (stageOf(dry) === STAGES.length - 1 ? 'Hele skogen er din!' : `<strong>${dry}</strong> trenger mest vann. Alle plantene bestemmer yrket ditt sammen.`) : 'Trykk på en plante. Den vokser når du øver.'}</p></div>
       <div class="garden">${areas.map(k => `<button class="plot ${focus() === k ? 'now' : ''}" data-area="${k}" style="--c:${PLANTS[k].c}">${drawPlant(k, stageOf(k))}<em class="kind">${STAGES[stageOf(k)].name}</em><strong>${k}</strong><span class="ex"><span><small>${exampleLabels(k)[0]}:</small> ${ERRORS.includes(k) ? `<s>${EXAMPLES[k][0]}</s>` : EXAMPLES[k][0]}</span><b><small>${exampleLabels(k)[1]}:</small> ${EXAMPLES[k][1]}</b></span>${plantBar(k)}</button>`).join('')}</div>
       ${p && p.strengths.length ? `<details class="card area"><summary><strong>Dette er du god på</strong></summary><ul>${p.strengths.map(s => `<li>${esc(s)}</li>`).join('')}</ul></details>` : ''}
+      ${p ? `<details class="card area" id="basis"><summary><strong>Profilen bygger på</strong></summary><ul class="plain">${state.measured.map((m, i) => `<li><span>${esc(m.ai)}</span>${state.measured.length > 1 ? `<button class="link" data-drop="${i}" aria-label="Fjern ${esc(m.ai)}">Fjern</button>` : ''}</li>`).join('')}</ul><p class="soft">Bruker du flere KI-er? Legg til svar fra dem også. <a href="#profil">Legg til en KI</a></p></details>` : ''}
       <a class="btn alt" href="#profil">${p ? 'Mål språket på nytt' : 'Finn karakteren min'}</a>
+      <p class="center"><a href="#tekster">Dine egne tekster</a></p>
       <p class="center soft small">Alt lagres bare på denne enheten. <button class="link" id="reset">Slett alt</button></p>
       <dialog id="sheet"></dialog>`;
     main.querySelectorAll('[data-area]').forEach(b => b.onclick = () => openPlant(b.dataset.area));
+    main.querySelectorAll('[data-drop]').forEach(b => b.onclick = () => { state.measured.splice(+b.dataset.drop, 1); state.profile = mergeProfiles(state.measured.map(m => m.profile)); save(); VIEWS.spraket(); $('#basis').open = true; });
     $('#reset').onclick = () => { if (confirm('Slette karakteren og all fremgang? Dette kan ikke angres.')) { state = fresh(); state.garden = emptyGarden(); save(); location.hash = 'idag'; render(); toast('Alt er slettet'); } };
   },
   karakter() {
@@ -96,13 +100,17 @@ const VIEWS = {
   profil() {
     const go = n => { state.step = n; save(); VIEWS.profil(); scrollTo(0, 0); };
     const step = state.ai ? state.step : 1, url = AIS[state.ai], name = url ? state.ai : 'KI-en din';
-    const send = async () => { copied = await copy(buildPrompt(progressText())); go(2); };
+    const send = async () => { copied = await copy(buildPrompt(progressText(), state.texts)); go(2); };
+    const has = k => state.measured.some(m => m.ai === k);
     const top = `<div class="row"><button class="link" id="back">Tilbake</button><span class="dots" role="img" aria-label="Steg ${step} av 3">${[1, 2, 3].map(n => `<i class="${n <= step ? 'on' : ''}"></i>`).join('')}</span></div>`;
     if (step === 1) {
-      main.innerHTML = `${top}<h1>Hvilken KI bruker du mest?</h1><p class="soft">Den kjenner allerede måten du skriver på.</p>${Object.keys(AIS).map(k => `<button class="pick" data-ai="${k}"><strong>${k}</strong></button>`).join('')}`;
-      main.querySelectorAll('[data-ai]').forEach(b => b.onclick = () => { state.ai = b.dataset.ai; send(); });
+      main.innerHTML = `${top}<h1>${state.profile ? 'Hvilken KI vil du spørre?' : 'Hvilken KI bruker du mest?'}</h1><p class="soft">${state.profile ? 'Svar fra flere KI-er blir til én profil.' : 'Den kjenner allerede måten du skriver på.'}</p>${Object.keys(AIS).map(k => `<button class="pick" data-ai="${k}"><strong>${k}</strong>${has(k) ? '<small class="soft">Lagt til. Trykk for å oppdatere.</small>' : ''}</button>`).join('')}
+        <form id="other" hidden><label for="ainame">Hva heter den?</label><input id="ainame" maxlength="30" autocomplete="off" required><button class="btn">Videre</button></form>
+        <a class="pick extra" href="#tekster"><strong>${state.texts.length ? 'Dine egne tekster er med' : 'Legg ved egne tekster'}</strong><small class="soft">${state.texts.length ? 'Se eller endre dem' : 'Valgfritt. Gjør svaret bedre.'}</small></a>`;
+      main.querySelectorAll('[data-ai]').forEach(b => b.onclick = () => { if (!AIS[b.dataset.ai]) { $('#other').hidden = false; $('#ainame').focus(); return; } state.ai = b.dataset.ai; send(); });
+      $('#other').onsubmit = e => { e.preventDefault(); const n = $('#ainame').value.trim(); if (n) { state.ai = Object.keys(AIS).find(k => AIS[k] && k.toLowerCase() === n.toLowerCase()) || n; send(); } };
     } else if (step === 2) {
-      main.innerHTML = `${top}<h1>Lim inn og send</h1>${copied ? `<p>Vi har kopiert et spørsmål for deg. ${touch ? 'Hold fingeren i skrivefeltet og velg «Lim inn».' : `Trykk ${/Mac/.test(navigator.platform) ? 'Cmd' : 'Ctrl'} + V i skrivefeltet.`}</p>` : '<p>Kopier spørsmålet først.</p>'}
+      main.innerHTML = `${top}<h1>Lim inn og send</h1>${copied ? `<p>Vi har kopiert et spørsmål${state.texts.length ? ' og tekstene dine' : ''} for deg. ${touch ? 'Hold fingeren i skrivefeltet og velg «Lim inn».' : `Trykk ${/Mac/.test(navigator.platform) ? 'Cmd' : 'Ctrl'} + V i skrivefeltet.`}</p>` : '<p>Kopier spørsmålet først.</p>'}${state.texts.length ? `<p class="soft">Når du sender, får ${name} tekstene dine.</p>` : ''}
         <div class="mock" aria-hidden="true"><div class="field"><mark>Lim inn her</mark><b>↑</b></div></div>
         ${copied ? (url ? `<a class="btn" id="open" href="${url}" target="_blank" rel="noopener">Åpne ${state.ai}</a>` : '<button class="btn" id="open">Jeg har sendt det</button>') : ''}
         <button class="btn ${copied ? 'alt' : ''}" id="again">${copied ? 'Kopier på nytt' : 'Kopier spørsmålet'}</button>`;
@@ -124,6 +132,27 @@ const VIEWS = {
       $('#file').onchange = async e => { const f = e.target.files[0]; if (f) importProfile(await f.text()); e.target.value = ''; };
     }
     $('#back').onclick = () => { if (step === 1) location.hash = 'idag'; else go(step - 1); };
+  },
+  tekster() {
+    const long = state.texts.reduce((n, t) => n + words(t.text), 0) > MAX_WORDS;
+    main.innerHTML = `<div class="row"><a class="link" href="#profil">Tilbake</a></div><h1>Dine egne tekster</h1><p>Legg ved noe du har skrevet selv, for eksempel en e-post eller en skoleoppgave.</p>
+      ${state.texts.length ? `<ul class="plain card">${state.texts.map((t, i) => `<li><span>${esc(t.name)}</span><button class="link" data-del="${i}" aria-label="Fjern ${esc(t.name)}">Fjern</button></li>`).join('')}</ul>` : ''}${long ? '<p class="soft">Det er mye tekst, så KI-en får utdrag.</p>' : ''}
+      <label class="btn ${state.texts.length ? 'alt' : ''}">Velg filer<input type="file" id="docs" multiple accept=".docx,.odt,.txt,.md,.markdown,.pdf" class="hidden-file"></label>
+      <div id="msg" role="alert"></div>
+      <label for="own">Eller lim inn tekst</label><textarea id="own"></textarea><button class="btn alt" id="add" disabled>Legg til teksten</button>
+      ${state.texts.length ? '<a class="btn" href="#profil">Videre</a>' : ''}
+      <p class="soft small">Tekstene lagres bare på denne enheten. De sendes først når du limer dem inn hos KI-en du velger. Ta bort navn og private ting først.</p>`;
+    const add = (name, text) => state.texts.push({ name, text: cut(text, MAX_WORDS) });
+    $('#own').oninput = e => { $('#add').disabled = !e.target.value.trim(); };
+    $('#add').onclick = () => { const t = tidy($('#own').value); add('«' + t.split(/\s+/).slice(0, 5).join(' ').slice(0, 40) + ' …»', t); save(); VIEWS.tekster(); toast('Lagt til'); };
+    $('#docs').onchange = async e => {
+      const bad = [], files = [...e.target.files];
+      for (const f of files) { const r = await readText(f); if (r.text) { state.texts = state.texts.filter(t => t.name !== f.name); add(f.name, r.text); } else bad.push([f.name, r.error]); }
+      save(); if (location.hash !== '#tekster') return;
+      VIEWS.tekster(); if (files.length > bad.length) toast('Lagt til');
+      if (bad.length) $('#msg').innerHTML = bad.map(([n, m]) => `<div class="fb no"><strong>${esc(n)}</strong><p>${m}</p></div>`).join('');
+    };
+    main.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { state.texts.splice(+b.dataset.del, 1); save(); VIEWS.tekster(); });
   }
 };
 function openPlant(area) {
@@ -147,8 +176,11 @@ function importProfile(md) {
     $('#msg').innerHTML = `<div class="fb no"><strong>${own ? 'Dette er spørsmålet, ikke svaret.' : 'Dette ser ikke ut som svaret.'}</strong><p>${own ? 'Send det til KI-en først, og kopier det du får tilbake.' : 'Kopier hele svaret, og prøv igjen.'}</p></div>`;
     return false;
   }
-  state.profile = p; state.focus = null; state.garden = measure(state.garden, p); state.step = 1; save();
-  toast('Her er karakteren din');
+  const ai = state.ai || 'KI-en din';
+  state.measured = [...state.measured.filter(m => m.ai !== ai), { ai, profile: p }];
+  state.profile = mergeProfiles(state.measured.map(m => m.profile));
+  state.focus = null; state.garden = measure(state.garden, state.profile); state.step = 1; save();
+  toast(state.measured.length > 1 ? `Profilen bygger nå på ${state.measured.length} KI-er` : 'Her er karakteren din');
   location.hash = 'karakter';
   return true;
 }
@@ -218,7 +250,7 @@ function drawChrome(tab) {
 function render() {
   session = null;
   const tab = typeof VIEWS[location.hash.slice(1)] === 'function' ? location.hash.slice(1) : 'idag';
-  drawChrome(tab); $('#nav').hidden = tab === 'profil'; VIEWS[tab](); scrollTo(0, 0);
+  drawChrome(tab); $('#nav').hidden = tab === 'profil' || tab === 'tekster'; VIEWS[tab](); scrollTo(0, 0);
 }
 addEventListener('hashchange', render);
 render();

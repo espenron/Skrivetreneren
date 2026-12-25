@@ -102,3 +102,6 @@ dialog::backdrop{background:#0b1f1c99}dialog h2{margin:.2em 0;font-size:1.4rem}
 .kind{display:block;font-style:normal;font-size:.88rem;color:var(--soft);margin-bottom:6px}
 .pair{display:flex;justify-content:center;gap:8px}.pair>div{flex:0 1 140px}.ahead>div:last-child .plant{opacity:.4}.grown .pair>div{flex-basis:96px}
 .src{font-size:.82rem;color:var(--soft)}.src a{color:inherit}
+.plain{list-style:none;padding:0}.plain.card{padding:6px 18px}.plain li{display:flex;justify-content:space-between;align-items:center;gap:12px}.plain span{overflow-wrap:anywhere;min-width:0}
+input:not([type=file]){width:100%;font:inherit;color:inherit;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px}
+.extra{text-decoration:none;border-style:dashed;margin-top:22px}.pick small{display:block}
