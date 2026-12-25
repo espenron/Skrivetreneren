@@ -64,6 +64,7 @@ Slik gjør du det:
 5. Vær ærlig og konkret. Eksemplene skal være ekte sitater fra meg.
 6. Lag ${Object.keys(AREAS).length * 3} øvelser: tre for hvert område, to av typen «velg» og én av typen «skriv». Bygg dem på ord og temaer jeg faktisk bruker. Følg norske regler for rettskriving og komma.
    Bare ett alternativ skal kunne være riktig. Sett hvert alternativ inn i setningen og prøv å forsvare det. Kan flere forsvares, så gjør spørsmålet tydeligere eller bytt alternativer. Spør aldri bare hvilket ord som er «best» eller «mest presist», men si hva ordet skal vise, for eksempel «Hvilket ord viser at hun hadde det travelt?». Riktig svar skal stå på ulik plass.
+   Gjør øvelsene krevende. De gale alternativene skal være fristende: ord med nesten samme betydning, ord som ofte forveksles, eller vanlige skrivefeil. Unngå alternativer som er åpenbart feil. Forklaringen skal si hvorfor de andre ikke passer.
 7. Bruk enkelt språk som en 12-åring forstår. Hver setning i øvelsene skal ha høyst 15 ord. Be om én ting om gangen, og unngå grammatiske faguttrykk.
 8. Ikke ta med navn, adresser, helseopplysninger eller andre private detaljer.
 ${progress ? `9. Jeg har allerede øvd: ${progress}. Gjør øvelsene litt vanskeligere der det går bra.\n` : ''}
