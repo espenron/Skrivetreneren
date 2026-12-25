@@ -1,7 +1,7 @@
 // Rene funksjoner: tolking av profilfil, prompt, datoer og øktvalg.
 const clean = s => s.replace(/^\s*(?:[-*•>]\s+)*/, '').replace(/\*\*/g, '').trim().replace(/^["“«]([^"“”«»]*)["”»]$/, "$1");
 const findArea = s => Object.keys(AREAS).find(a => s.toLowerCase().includes(a.toLowerCase()));
-const KEYS = { 'nivå': 'level', forklaring: 'why', eksempel: 'example', bedre: 'better', oppgave: 'task', setning: 'text', a: 'a', b: 'b', c: 'c', d: 'd', riktig: 'right', nesten: 'near', forslag: 'suggestion', hint: 'hint' };
+const KEYS = { 'nivå': 'level', forklaring: 'why', eksempel: 'example', bedre: 'better', oppgave: 'task', setning: 'text', a: 'a', b: 'b', c: 'c', d: 'd', riktig: 'right', nesten: 'near', kilde: 'source', forslag: 'suggestion', hint: 'hint' };
 const LEVELS = { svak: 1, ujevn: 2, grei: 3, god: 4, sterk: 5 };
 // Tar imot både ord og tall, så eldre profiler fortsatt virker. Null betyr at nivået mangler.
 function levelOf(s) {
@@ -11,6 +11,14 @@ function levelOf(s) {
 
 // «Nesten: A, C» er svar som er god norsk, men som ikke passer best.
 const nearOf = (s, options, answer) => ((s || '').toLowerCase().match(/\b[a-d]\b/g) || []).map(c => 'abcd'.indexOf(c)).filter(i => i < options.length && i !== answer);
+
+// Godtar bare kilder appen kjenner og som gjelder området. Alt annet kan være funnet på.
+function sourceOf(s, area) {
+  const t = (s || '').toLowerCase(), k = Object.keys(SOURCES).find(k => t.replace(/[\s-]+/g, '_').includes(k));
+  const w = t.replace(/\(?ordb[oø]kene\.no\)?/g, '').match(/ordbok[a-zæøå]*[^a-zæøå]+([a-zæøåéèòô][a-zæøåéèòô -]*)/);
+  if (k) return SOURCES[k].areas.includes(area) ? [SOURCES[k]] : [];
+  return w && ORD_AREAS.includes(area) ? [ord(w[1].trim())] : [];
+}
 
 function parseProfile(md) {
   const p = { summary: '', strengths: [], weaknesses: [], exercises: [], skipped: 0 };
@@ -47,7 +55,7 @@ function parseProfile(md) {
     }
     const options = [i.a, i.b, i.c, i.d].filter(Boolean);
     const answer = 'abcd'.indexOf((i.right || '').trim().charAt(0).toLowerCase() || '?');
-    const base = { area, task: i.task || '', text: i.text || '', why: i.why || '', hint: i.hint || '' };
+    const base = { area, task: i.task || '', text: i.text || '', why: i.why || '', hint: i.hint || '', src: sourceOf(i.source, area), own: true };
     if (options.length > 1 && answer >= 0 && answer < options.length) p.exercises.push({ ...base, type: 'velg', task: base.task || 'Velg det beste svaret.', options, answer, near: nearOf(i.near, options, answer) });
     else if (!options.length && i.suggestion && base.text) p.exercises.push({ ...base, type: 'skriv', task: base.task || 'Skriv om setningen.', suggestion: i.suggestion });
     else p.skipped++;
@@ -69,9 +77,14 @@ Slik gjør du det:
    Bare ett alternativ skal kunne være riktig. Sett hvert alternativ inn i setningen og prøv å forsvare det. Kan flere forsvares, så gjør spørsmålet tydeligere eller bytt alternativer. Spør aldri bare hvilket ord som er «best» eller «mest presist», men si hva ordet skal vise, for eksempel «Hvilket ord viser at hun hadde det travelt?». Riktig svar skal stå på ulik plass.
    Gjør øvelsene krevende. De gale alternativene skal være fristende: ord med nesten samme betydning, ord som ofte forveksles, eller vanlige skrivefeil. Unngå alternativer som er åpenbart feil. Alle alternativene skal være grammatisk riktige i setningen, unntatt i oppgaver om komma og skrivefeil. Forklaringen skal si hvorfor de andre ikke passer.
    På linjen «Nesten» skriver du bokstavene til alternativer som er god norsk, men som ikke svarer like godt på spørsmålet. Dropp linjen hvis ingen er det.
+   Hver øvelse skal bygge på én av kildene nederst, og kilden skal faktisk støtte svaret. Skriv navnet på linjen «Kilde». Handler øvelsen om hva et ord betyr, så slå opp ordet i Bokmålsordboka (ordbokene.no) hvis du kan, og skriv «Kilde: Bokmålsordboka, «ordet»». Finn aldri på en kilde. Er du usikker, så lag en annen øvelse.
 7. Bruk enkelt språk som en 12-åring forstår. Hver setning i øvelsene skal ha høyst 15 ord. Be om én ting om gangen, og unngå grammatiske faguttrykk.
 8. Ikke ta med navn, adresser, helseopplysninger eller andre private detaljer.
 ${progress ? `9. Jeg har allerede øvd: ${progress}. Gjør øvelsene litt vanskeligere der det går bra.\n` : ''}
+Kilder du kan bruke:
+${Object.entries(SOURCES).map(([k, v]) => `- ${k} (${v.areas.join(', ')}): ${v.rule} ${v.url}`).join('\n')}
+- Bokmålsordboka (${ORD_AREAS.join(', ')}): betydningen av ett ord. https://ordbokene.no
+
 Skriv hele svaret i én kodeblokk i chatten, så jeg kan kopiere alt med ett trykk. Ikke lag en fil, og ikke skriv noe utenfor kodeblokken. Følg dette formatet nøyaktig, med ledeteksten først på hver linje:
 
 ${FORMAT}`;

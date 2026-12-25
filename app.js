@@ -25,7 +25,11 @@ async function copy(text) {
 }
 const suggested = () => state.profile ? state.profile.weaknesses.slice(0, 3).map(w => w.area) : [];
 const focus = () => state.focus || suggested()[0] || 'Presisjon';
-const exercises = () => [...(state.profile ? state.profile.exercises : []), ...BANK];
+// Personlige øvinger uten en kjent kilde brukes ikke.
+const exercises = () => [...(state.profile ? state.profile.exercises.filter(x => x.src && x.src.length) : []), ...BANK];
+// Flere ord fra ordboka på rad: bare det første viser navnet på ordboka.
+const links = src => src.map((s, i) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.word && i && src[i - 1].word ? `«${s.word}»` : s.name)}</a>`).join(' · ');
+const sourceLine = x => `<p class="src">${x.own ? 'KI-en din viser til' : 'Kilde'}: ${links(x.src)}</p>`;
 const learned = area => { const e = Object.entries(state.srs).filter(([k]) => k.startsWith(area + '|')); return { done: e.length, ok: e.filter(([, v]) => v.box > 0).length }; };
 migrate(state, k => learned(k).ok);
 const score = () => totalScore(state.garden);
@@ -127,7 +131,7 @@ function openPlant(area) {
   d.innerHTML = `<button class="close" aria-label="Lukk">×</button><div class="stage">${stageOf(area) === STAGES.length - 1 ? `<div class="pair">${step(area, stageOf(area))}</div>` : `<div class="pair ahead">${step(area, stageOf(area), stageOf(area) + 1)}${step(area, stageOf(area) + 1, stageOf(area) + 1)}</div>`}<h2>${area}</h2><p class="soft">${AREAS[area]}</p><div style="--c:${PLANTS[area].c}">${plantBar(area)}</div><p class="soft">${stageOf(area) === STAGES.length - 1 ? 'Mestret!' : full(area) ? '<a href="#profil">Mål språket på nytt for å vokse mer</a>' : 'Neste plante er enda større.'}</p></div>
     ${w.example ? '' : `<p class="bubble you ${ERRORS.includes(area) ? 'bad' : ''}"><small>${exampleLabels(area)[0]}</small>${EXAMPLES[area][0]}</p><p class="bubble try"><small>${exampleLabels(area)[1]}</small>${EXAMPLES[area][1]}</p>`}
     ${w.example ? `<p class="bubble you"><small>Du skrev</small>${esc(w.example)}</p>` : ''}${w.example && w.better ? `<p class="bubble try"><small>Et forslag</small>${esc(w.better)}</p>` : ''}
-    ${w.why ? `<details><summary>Hvorfor?</summary><p>${esc(w.why)}</p></details>` : ''}<button class="btn" id="water">Øv på dette</button>`;
+    ${w.why ? `<details><summary>Hvorfor?</summary><p>${esc(w.why)}</p></details>` : ''}<p class="src">Bygger på: ${links(AREA_SOURCES[area])}</p><button class="btn" id="water">Øv på dette</button>`;
   d.querySelector('.close').onclick = () => d.close();
   d.onclick = e => { if (e.target === d) d.close(); };
   $('#water').onclick = () => { d.close(); state.focus = area; save(); startSession(); };
@@ -173,7 +177,7 @@ function drawExercise() {
       $('#body').querySelectorAll('.pick').forEach(o => { o.disabled = true; if (+o.dataset.i === x.answer) o.classList.add('right'); });
       if (!ok) b.classList.add(near ? 'near' : 'wrong');
       finish(ok, near);
-      $('#fb').innerHTML = `<div class="fb ${ok ? 'ok' : near ? 'info' : 'no'}"><strong>${head}</strong><p>${esc(x.why)}</p></div><button class="btn" id="next">${last ? 'Fullfør' : 'Neste'}</button>`;
+      $('#fb').innerHTML = `<div class="fb ${ok ? 'ok' : near ? 'info' : 'no'}"><strong>${head}</strong><p>${esc(x.why)}</p>${sourceLine(x)}</div><button class="btn" id="next">${last ? 'Fullfør' : 'Neste'}</button>`;
       $('#next').onclick = next; $('#next').focus();
     });
     return;
@@ -186,7 +190,7 @@ function drawExercise() {
   $('#check').onclick = () => {
     const a = $('#ans').value.trim();
     $('#ans').readOnly = true; $('#check').remove(); $('#fill').parentElement.remove(); $('#tip').remove();
-    $('#fb').innerHTML = `<div class="fb info"><strong>Slik kan det skrives</strong><p>${esc(x.suggestion)}</p><p class="soft">${esc(x.why)}</p></div>
+    $('#fb').innerHTML = `<div class="fb info"><strong>Slik kan det skrives</strong><p>${esc(x.suggestion)}</p><p class="soft">${esc(x.why)}</p>${sourceLine(x)}</div>
       ${checkText(a, x.text).map(n => `<p class="fb info">${esc(n)}</p>`).join('')}
       <p><strong>Er svaret ditt like tydelig?</strong></p><div class="two"><button class="btn alt" id="again">Nei, øv mer</button><button class="btn" id="good">Ja</button></div><p class="center"><button class="link" id="ask">Kopier svaret og spør KI-en din</button></p>`;
     $('#ask').onclick = () => copy(reviewPrompt(x, a));
