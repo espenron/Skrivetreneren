@@ -10,7 +10,7 @@ function levelOf(s) {
 }
 
 function parseProfile(md) {
-  const p = { summary: '', strengths: [], weaknesses: [], exercises: [], overall: [], skipped: 0 };
+  const p = { summary: '', strengths: [], weaknesses: [], exercises: [], skipped: 0 };
   const items = [];
   let section = '', item = null, last = null;
   for (const raw of md.replace(/\r/g, '').split('\n')) {
@@ -28,7 +28,6 @@ function parseProfile(md) {
     if (!line || /^-{3,}$/.test(line)) continue;
     if (section === 'sammendrag') p.summary += (p.summary ? ' ' : '') + line;
     else if (section === 'styrker') p.strengths.push(line);
-    else if (section === 'helhet') { const n = levelOf(line.split(':')[1]?.trim()); if (n) p.overall.push(n); }
     else if (item) {
       const m = line.match(/^([a-zæøå]{1,10})\s*:\s*(.*)$/i);
       const key = m && KEYS[m[1].toLowerCase()];
@@ -60,10 +59,10 @@ function buildPrompt(progress) {
 Slik gjør du det:
 1. Bruk bare tekst jeg selv har skrevet, ikke dine egne svar. Bruk minnet ditt og tidligere samtaler hvis du har tilgang til dem.
 2. Har du for lite tekst fra meg (under omtrent 300 ord), så ikke gjett. Be meg først skrive to korte tekster om noe hverdagslig, og lag profilen etterpå.
-3. Vurder disse områdene, og bruk navnene nøyaktig slik: ${Object.keys(AREAS).join(', ')}. Sett nivå med ett av ordene ${Object.keys(LEVELS).join(', ')}. Ta med alle seks områdene under «Svakheter». «Sterk» betyr like god som en profesjonell skribent, så vær streng.
-4. Under «Helhet» vurderer du hvor godt jeg formulerer meg totalt. Se bort fra fagord fra for eksempel økonomi eller teknikk. De skal verken trekke opp eller ned. Skriv ikke tall eller poeng noe sted.
+3. Vurder disse områdene, og bruk navnene nøyaktig slik: ${Object.keys(AREAS).join(', ')}. Sett nivå med ett av ordene ${Object.keys(LEVELS).join(', ')}. Ta med alle ${Object.keys(AREAS).length} områdene under «Svakheter». «Sterk» betyr like god som en profesjonell skribent, så vær streng.
+4. Vurder hvert område for seg. Jeg kan være sterk i ett og svak i et annet. Se bort fra fagord fra for eksempel økonomi eller teknikk. De skal verken trekke opp eller ned. Skriv ikke tall eller poeng noe sted.
 5. Vær ærlig og konkret. Eksemplene skal være ekte sitater fra meg.
-6. Lag 18 øvelser: tre for hvert område, to av typen «velg» og én av typen «skriv». Bygg dem på ord og temaer jeg faktisk bruker. Bare ett alternativ skal være riktig, og plasseringen av det skal variere.
+6. Lag ${Object.keys(AREAS).length * 3} øvelser: tre for hvert område, to av typen «velg» og én av typen «skriv». Bygg dem på ord og temaer jeg faktisk bruker. Bare ett alternativ skal være riktig, og plasseringen av det skal variere.
 7. Bruk enkelt språk som en 12-åring forstår. Hver setning i øvelsene skal ha høyst 15 ord. Be om én ting om gangen, og unngå grammatiske faguttrykk.
 8. Ikke ta med navn, adresser, helseopplysninger eller andre private detaljer.
 ${progress ? `9. Jeg har allerede øvd: ${progress}. Gjør øvelsene litt vanskeligere der det går bra.\n` : ''}
@@ -137,27 +136,48 @@ const RANKS = [
   { min: 89, name: 'Diplomat', line: 'Du finner de rette ordene i enhver situasjon.' },
   { min: 94, name: 'President', line: 'Når du snakker, lytter hele landet.' }
 ];
-const GAIN = 0.4, GROWTH_CAP = 22; // øving alene løfter omtrent fire yrker, så trengs en ny profil
+// Hver kategori har sin egen poengsum. Snittet av alle bestemmer yrket, så én sterk kategori er ikke nok alene.
+const AREA_BASE = [5, 25, 45, 65, 85]; // startpunkt for svak til sterk. Det siste stykket må øves inn.
+const GAIN = 3, GROWTH_CAP = 30; // øving alene løfter en plante omtrent tre trinn, så trengs en ny måling
 const mean = a => a.reduce((s, n) => s + n, 0) / a.length;
-function profileScore(p) {
-  const areas = mean(p.weaknesses.map(w => w.level));
-  const level = p.overall && p.overall.length ? 0.6 * mean(p.overall) + 0.4 * areas : areas;
-  return (level - 1) * 25;
+const mapAreas = f => Object.fromEntries(Object.keys(AREAS).map(a => [a, f(a)]));
+const emptyGarden = () => mapAreas(() => ({ base: 0, growth: 0 }));
+const areaScore = (g, a) => Math.min(100, g[a].base + g[a].growth);
+const totalScore = g => mean(Object.keys(AREAS).map(a => areaScore(g, a)));
+const grow = (g, a) => ({ ...g, [a]: { ...g[a], growth: Math.min(GROWTH_CAP, g[a].growth + GAIN) } });
+// En ny profil kan løfte en plante, men aldri krympe den. Områder profilen mangler, får snittet av de andre.
+function measure(g, p) {
+  const rest = mean(p.weaknesses.map(w => AREA_BASE[w.level - 1]));
+  return mapAreas(a => {
+    const w = p.weaknesses.find(x => x.area === a);
+    return { base: Math.max(areaScore(g, a), w ? AREA_BASE[w.level - 1] : rest), growth: 0 };
+  });
 }
-const totalScore = r => Math.min(100, r.base + r.growth);
-const rankIndex = r => RANKS.reduce((best, x, i) => (totalScore(r) >= x.min ? i : best), 0);
-// En ny profil kan løfte karakteren, men aldri senke den.
-const measure = (old, p) => ({ base: Math.max(old ? totalScore(old) : 0, profileScore(p)), growth: 0 });
-const grow = r => ({ ...r, growth: Math.min(GROWTH_CAP, r.growth + GAIN) });
-// Hvor langt man er kommet mot neste yrke, fra 0 til 1.
-function rankPart(r) {
-  const i = rankIndex(r);
-  return i === RANKS.length - 1 ? 1 : (totalScore(r) - RANKS[i].min) / (RANKS[i + 1].min - RANKS[i].min);
+// Eldre versjoner hadde én samlet poengsum. Den fordeles på plantene, slik at ingen går ned i yrke.
+function migrate(state, okCount) {
+  if (state.garden) {
+    const known = Object.keys(AREAS).filter(a => state.garden[a]);
+    if (known.length < Object.keys(AREAS).length) {
+      const m = known.length ? mean(known.map(a => areaScore(state.garden, a))) : 0;
+      state.garden = mapAreas(a => state.garden[a] || { base: m, growth: 0 });
+    }
+    return;
+  }
+  let g = state.profile ? measure(emptyGarden(), state.profile) : emptyGarden();
+  g = mapAreas(a => ({ base: g[a].base, growth: Math.min(GROWTH_CAP, okCount(a) * GAIN) }));
+  const target = state.rank ? Math.min(100, state.rank.base + state.rank.growth) : 0;
+  for (let i = 0; i < 20 && target - totalScore(g) > 0.001; i++) {
+    const d = target - totalScore(g);
+    g = mapAreas(a => ({ ...g[a], base: Math.min(100, g[a].base + d) }));
+  }
+  state.garden = g; delete state.rank;
 }
-function rankHint(r) {
-  const i = rankIndex(r);
-  if (i === RANKS.length - 1) return 'Du har nådd toppen.';
-  if (r.growth >= GROWTH_CAP) return 'Mål språket på nytt for å komme videre.';
-  const part = rankPart(r);
+const stepOf = (list, score) => list.reduce((best, x, i) => (score >= x.min - 1e-6 ? i : best), 0);
+const partOf = (list, score) => { const i = stepOf(list, score); return i === list.length - 1 ? 1 : Math.max(0, (score - list[i].min) / (list[i + 1].min - list[i].min)); };
+const rankIndex = score => stepOf(RANKS, score);
+const rankPart = score => partOf(RANKS, score);
+function rankHint(score) {
+  if (rankIndex(score) === RANKS.length - 1) return 'Du har nådd toppen.';
+  const part = rankPart(score);
   return part < 0.35 ? 'Øv litt hver dag.' : part < 0.75 ? 'Du er godt på vei.' : 'Nesten der!';
 }

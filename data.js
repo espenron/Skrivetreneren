@@ -5,7 +5,18 @@ const AREAS = {
   Fyllord: 'Kutt ord du ikke trenger, som «liksom» og «egentlig»',
   Setninger: 'Skriv setninger som er lette å lese',
   Sammenheng: 'Bruk små ord som «men» og «derfor» til å binde setninger sammen',
-  Tydelighet: 'Si det viktigste først'
+  Tydelighet: 'Si det viktigste først',
+  Komma: 'Sett komma på riktig sted'
+};
+// Kort eksempel som vises under hver kategori: først slik, så bedre.
+const EXAMPLES = {
+  Presisjon: ['Maten var bra', 'Maten var saftig'],
+  Variasjon: ['Fin tur i fint vær', 'Hyggelig tur i fint vær'],
+  Fyllord: ['Jeg er liksom klar', 'Jeg er klar'],
+  Setninger: ['Vi spiste og vi lo og vi gikk', 'Vi spiste og lo. Så gikk vi.'],
+  Sammenheng: ['Det regnet. Vi ble inne.', 'Det regnet, så vi ble inne.'],
+  Tydelighet: ['Har du tid en dag?', 'Kan vi møtes på fredag?'],
+  Komma: ['Nå spiser vi bestemor', 'Nå spiser vi, bestemor']
 };
 const velg = (area, task, text, options, answer, why) => ({ area, type: 'velg', task, text, options, answer, why });
 const skriv = (area, task, text, hint, suggestion, why) => ({ area, type: 'skriv', task, text, hint, suggestion, why });
@@ -27,7 +38,10 @@ const BANK = [
   skriv('Sammenheng', 'Gjør de to setningene til én.', 'Det regnet. Vi ble inne.', 'Prøv med «så» eller «fordi».', 'Det regnet, så vi ble inne.', '«Så» viser hvorfor dere ble inne.'),
   velg('Tydelighet', 'Du vil flytte et møte. Hva skriver du først?', 'Velg den beste starten på meldingen.', ['Det har vært en travel uke.', 'Kan vi flytte møtet til torsdag?', 'Jeg så på kalenderen min.'], 1, 'Den andre vet med en gang hva du spør om.'),
   velg('Tydelighet', 'Du trenger hjelp på lørdag. Hva er tydeligst?', 'Velg den beste meldingen.', ['Hva gjør du i helgen?', 'Det er mye å gjøre her.', 'Kan du hjelpe meg å flytte på lørdag?'], 2, 'Den sier hva du trenger, og når.'),
-  skriv('Tydelighet', 'Si det viktigste først.', 'Jeg har sjekket været, og det blir regn, så vi bør utsette turen.', 'Hva er det viktigste? Start med «Vi bør …».', 'Vi bør utsette turen, for det blir regn.', 'Da får leseren svaret først og grunnen etterpå.')
+  skriv('Tydelighet', 'Si det viktigste først.', 'Jeg har sjekket været, og det blir regn, så vi bør utsette turen.', 'Hva er det viktigste? Start med «Vi bør …».', 'Vi bør utsette turen, for det blir regn.', 'Da får leseren svaret først og grunnen etterpå.'),
+  velg('Komma', 'Hvor skal kommaet stå?', 'Når jeg kommer hjem lager jeg mat.', ['Etter «når»', 'Etter «hjem»', 'Etter «lager»'], 1, '«Når jeg kommer hjem» kan ikke stå alene. Da setter vi komma etter den delen.'),
+  velg('Komma', 'Hvilken setning er riktig?', 'Du har kjøpt tre ting.', ['Jeg kjøpte melk brød, og ost.', 'Jeg kjøpte, melk, brød og ost.', 'Jeg kjøpte melk, brød og ost.'], 2, 'Vi setter komma mellom ting i en liste, men ikke foran det siste «og».'),
+  skriv('Komma', 'Sett inn ett komma.', 'Jeg ville gå tur men det regnet.', 'Se etter «men».', 'Jeg ville gå tur, men det regnet.', 'Vi setter komma foran «men» når det kommer en ny setning etterpå.')
 ];
 const VAGUE = ['ting', 'bra', 'veldig', 'fint', 'noe', 'greier', 'masse', 'fikse'];
 const FILLER = ['liksom', 'egentlig', 'faktisk', 'på en måte', 'kanskje', 'litt', 'altså', 'føler'];
@@ -39,11 +53,6 @@ To til fire setninger om hvordan jeg uttrykker meg.
 ## Styrker
 - En styrke
 - En styrke til
-
-## Helhet
-Formulering: grei
-Artikulering: ujevn
-Språkbruk: grei
 
 ## Svakheter
 ### Presisjon

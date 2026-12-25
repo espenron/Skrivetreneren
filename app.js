@@ -1,8 +1,7 @@
 const STORE = 'skrivetreneren-v1';
-const fresh = () => ({ profile: null, focus: null, log: {}, srs: {}, rank: null, look: { skin: 1, hair: 0, kind: null }, step: 1, ai: null });
+const fresh = () => ({ profile: null, focus: null, log: {}, srs: {}, garden: null, look: { skin: 1, hair: 0, kind: null }, step: 1, ai: null });
 let state = fresh();
 try { state = { ...state, ...JSON.parse(localStorage.getItem(STORE) || '{}') }; } catch { /* starter på nytt */ }
-if (state.profile && !state.rank) state.rank = measure(null, state.profile);
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch { toast('Fikk ikke lagret fremgangen'); } };
 
 const $ = s => document.querySelector(s);
@@ -28,45 +27,51 @@ const suggested = () => state.profile ? state.profile.weaknesses.slice(0, 3).map
 const focus = () => state.focus || suggested()[0] || 'Presisjon';
 const exercises = () => [...(state.profile ? state.profile.exercises : []), ...BANK];
 const learned = area => { const e = Object.entries(state.srs).filter(([k]) => k.startsWith(area + '|')); return { done: e.length, ok: e.filter(([, v]) => v.box > 0).length }; };
-// Plantens trinn: nivået fra profilen, pluss ett trinn for hver tredje øvelse som sitter.
-const stageOf = area => { const w = state.profile && state.profile.weaknesses.find(x => x.area === area); return Math.min(5, (w ? w.level : 1) + Math.floor(learned(area).ok / 3)); };
+migrate(state, k => learned(k).ok);
+const score = () => totalScore(state.garden);
+const stageOf = area => stepOf(STAGES, areaScore(state.garden, area));
+// Planten har vokst så langt øving alene rekker, og trenger en ny måling.
+const full = area => state.garden[area].growth >= GROWTH_CAP && stageOf(area) < STAGES.length - 1;
+const hint = () => (full(focus()) ? `<a href="#profil">Mål språket på nytt for å vokse mer</a>` : rankHint(score()));
 const stages = () => Object.fromEntries(Object.keys(AREAS).map(k => [k, stageOf(k)]));
 const progressText = () => Object.keys(AREAS).map(a => [a, learned(a)]).filter(([, l]) => l.done).map(([a, l]) => `${a} (${l.ok >= l.done / 2 ? 'går bra' : 'trenger mer øving'})`).join(', ');
 
 // Viser hvor langt det er til neste yrke. Bevisst uten tall og prosent.
-const bar = (rank, from = rank) => `<div class="level" role="img" aria-label="${rankHint(rank)}"><div class="track"><i style="width:${fill(from)}%" data-to="${fill(rank)}"></i></div><span>${rankIndex(rank) === RANKS.length - 1 ? 'Toppen' : 'Neste nivå'}</span></div>`;
-const fill = rank => Math.max(5, rankPart(rank) * 100);
+const bar = (now, from = now) => `<div class="level" role="img" aria-label="${rankHint(now)}"><div class="track"><i style="width:${fill(from)}%" data-to="${fill(now)}"></i></div><span>${rankIndex(now) === RANKS.length - 1 ? 'Toppen' : 'Neste nivå'}</span></div>`;
+const fill = s => Math.max(5, rankPart(s) * 100);
 const runBars = () => setTimeout(() => main.querySelectorAll('[data-to]').forEach(b => { b.style.width = b.dataset.to + '%'; }), 250);
-function startSession() { session = { list: pickSession(exercises(), state.srs, focus()), i: 0, ok: 0, from: state.rank, stages: stages() }; drawExercise(); }
+function startSession() { session = { list: pickSession(exercises(), state.srs, focus()), i: 0, ok: 0, from: score(), stages: stages() }; drawExercise(); }
+
+const plantBar = k => `<i class="grow"><i style="width:${Math.max(6, partOf(STAGES, areaScore(state.garden, k)) * 100)}%"></i></i>`;
 
 const VIEWS = {
   idag() {
-    const done = state.log[day()], at = state.rank && rankIndex(state.rank);
-    main.innerHTML = `<div class="stage home">${state.rank ? `<a href="#karakter">${person(at)}</a><h1>${RANKS[at].name}</h1>${bar(state.rank)}<p class="soft">${state.rank.growth >= GROWTH_CAP && at < RANKS.length - 1 ? `<a href="#profil">${rankHint(state.rank)}</a>` : rankHint(state.rank)}</p>`
+    const done = state.log[day()], at = rankIndex(score());
+    main.innerHTML = `<div class="stage home">${state.profile ? `<a href="#karakter">${person(at)}</a><h1>${RANKS[at].name}</h1>${bar(score())}<p class="soft">${hint()}</p>`
       : `${person(0, true)}<h1>Hvem er du?</h1><p class="soft">Finn karakteren som passer språket ditt.</p>`}</div>
-      ${state.rank ? '' : '<a class="btn" href="#profil">Finn karakteren min</a>'}
-      <button class="btn ${state.rank ? '' : 'alt'}" id="start">${done ? 'Øv mer' : 'Start dagens øving'}</button>
+      ${state.profile ? '' : '<a class="btn" href="#profil">Finn karakteren min</a>'}
+      <button class="btn ${state.profile ? '' : 'alt'}" id="start">${done ? 'Øv mer' : 'Start dagens øving'}</button>
       <p class="center soft">Du øver på <a href="#spraket">${focus().toLowerCase()}</a></p>`;
     $('#start').onclick = startSession;
   },
   spraket() {
     const p = state.profile, weak = p ? p.weaknesses : [], names = weak.map(w => w.area);
     const areas = [...names, ...Object.keys(AREAS).filter(k => !names.includes(k))];
-    const dry = areas.reduce((m, k) => (stageOf(k) < stageOf(m) ? k : m));
+    const dry = areas.reduce((m, k) => (areaScore(state.garden, k) < areaScore(state.garden, m) ? k : m));
     main.innerHTML = `<h1>Språkhagen din</h1>
-      <div class="tip">${state.rank ? person(rankIndex(state.rank)) : ''}<p>${p ? (stageOf(dry) === 5 ? 'Hele hagen blomstrer!' : `<strong>${dry}</strong> trenger mest vann.`) : 'Trykk på en plante. Den vokser når du øver.'}</p></div>
-      <div class="garden">${areas.map(k => `<button class="plot ${focus() === k ? 'now' : ''}" data-area="${k}" style="--c:${PLANTS[k].c}">${drawPlant(k, stageOf(k))}<strong>${k}</strong><span>${focus() === k ? 'Øver nå' : STAGES[stageOf(k) - 1]}</span></button>`).join('')}</div>
+      <div class="tip">${p ? person(rankIndex(score())) : ''}<p>${p ? (stageOf(dry) === STAGES.length - 1 ? 'Hele skogen er din!' : `<strong>${dry}</strong> trenger mest vann. Alle plantene bestemmer yrket ditt sammen.`) : 'Trykk på en plante. Den vokser når du øver.'}</p></div>
+      <div class="garden">${areas.map(k => `<button class="plot ${focus() === k ? 'now' : ''}" data-area="${k}" style="--c:${PLANTS[k].c}">${drawPlant(k, stageOf(k))}<strong>${k}</strong><span class="ex"><s>${EXAMPLES[k][0]}</s><b>${EXAMPLES[k][1]}</b></span>${plantBar(k)}</button>`).join('')}</div>
       ${p && p.strengths.length ? `<details class="card area"><summary><strong>Dette er du god på</strong></summary><ul>${p.strengths.map(s => `<li>${esc(s)}</li>`).join('')}</ul></details>` : ''}
       <a class="btn alt" href="#profil">${p ? 'Mål språket på nytt' : 'Finn karakteren min'}</a>
       <p class="center soft small">Alt lagres bare på denne enheten. <button class="link" id="reset">Slett alt</button></p>
       <dialog id="sheet"></dialog>`;
     main.querySelectorAll('[data-area]').forEach(b => b.onclick = () => openPlant(b.dataset.area));
-    $('#reset').onclick = () => { if (confirm('Slette karakteren og all fremgang? Dette kan ikke angres.')) { state = fresh(); save(); location.hash = 'idag'; render(); toast('Alt er slettet'); } };
+    $('#reset').onclick = () => { if (confirm('Slette karakteren og all fremgang? Dette kan ikke angres.')) { state = fresh(); state.garden = emptyGarden(); save(); location.hash = 'idag'; render(); toast('Alt er slettet'); } };
   },
   karakter() {
-    if (!state.rank) { VIEWS.idag(); return; }
-    const at = rankIndex(state.rank), x = RANKS[at];
-    main.innerHTML = `<div class="stage">${person(at)}<h1>${x.name}</h1><p>${x.line}</p>${bar(state.rank)}</div>
+    if (!state.profile) { VIEWS.idag(); return; }
+    const at = rankIndex(score()), x = RANKS[at];
+    main.innerHTML = `<div class="stage">${person(at)}<h1>${x.name}</h1><p>${x.line}</p>${bar(score())}</div>
       <details class="card area" id="looks" ${VIEWS.open || !state.look.kind ? 'open' : ''}><summary><strong>Lag figuren din</strong></summary><div class="looks two-up">${[['gutt', 'Gutt'], ['jente', 'Jente']].map(([k, t]) => `<button class="chip" data-kind="${k}" aria-pressed="${state.look.kind === k}">${t}</button>`).join('')}</div>
       <p class="soft">Frisyre</p><div class="looks">${HAIRS.map((h, i) => `<button class="chip" data-hair="${i}" aria-pressed="${state.look.hair === i}">${h}</button>`).join('')}</div>
       <p class="soft">Hudfarge</p><div class="looks">${SKINS.map((c, i) => `<button class="dot" data-skin="${i}" style="background:${c}" aria-label="Hudfarge ${i + 1}" aria-pressed="${state.look.skin === i}"></button>`).join('')}</div></details>
@@ -116,8 +121,9 @@ const VIEWS = {
 };
 function openPlant(area) {
   const w = (state.profile && state.profile.weaknesses.find(x => x.area === area)) || {}, d = $('#sheet');
-  d.innerHTML = `<button class="close" aria-label="Lukk">×</button><div class="stage">${drawPlant(area, stageOf(area))}<h2>${area}</h2><p class="soft">${AREAS[area]}</p></div>
-    ${w.example ? `<p class="bubble you"><small>Du skrev</small>${esc(w.example)}</p>` : ''}${w.better ? `<p class="bubble try"><small>Prøv heller</small>${esc(w.better)}</p>` : ''}
+  d.innerHTML = `<button class="close" aria-label="Lukk">×</button><div class="stage">${drawPlant(area, stageOf(area))}<h2>${area}</h2><p class="soft">${AREAS[area]}</p><div style="--c:${PLANTS[area].c}">${plantBar(area)}</div><p class="soft">${stageOf(area) === STAGES.length - 1 ? 'Mestret!' : full(area) ? '<a href="#profil">Mål språket på nytt for å vokse mer</a>' : `Nå: ${STAGES[stageOf(area)].name.toLowerCase()}. Neste: ${STAGES[stageOf(area) + 1].name.toLowerCase()}.`}</p></div>
+    ${w.example ? '' : `<p class="bubble you"><small>Slik</small>${EXAMPLES[area][0]}</p><p class="bubble try"><small>Bedre slik</small>${EXAMPLES[area][1]}</p>`}
+    ${w.example ? `<p class="bubble you"><small>Du skrev</small>${esc(w.example)}</p>` : ''}${w.example && w.better ? `<p class="bubble try"><small>Prøv heller</small>${esc(w.better)}</p>` : ''}
     ${w.why ? `<details><summary>Hvorfor?</summary><p>${esc(w.why)}</p></details>` : ''}<button class="btn" id="water">Øv på dette</button>`;
   d.querySelector('.close').onclick = () => d.close();
   d.onclick = e => { if (e.target === d) d.close(); };
@@ -134,7 +140,7 @@ function importProfile(md) {
     $('#msg').innerHTML = `<div class="fb no"><strong>${own ? 'Dette er spørsmålet, ikke svaret.' : 'Dette ser ikke ut som svaret.'}</strong><p>${own ? 'Send det til KI-en først, og kopier det du får tilbake.' : 'Kopier hele svaret, og prøv igjen.'}</p></div>`;
     return false;
   }
-  state.profile = p; state.focus = null; state.rank = measure(state.rank, p); state.step = 1; save();
+  state.profile = p; state.focus = null; state.garden = measure(state.garden, p); state.step = 1; save();
   toast('Her er karakteren din');
   location.hash = 'karakter';
   return true;
@@ -150,7 +156,7 @@ function drawExercise() {
   scrollTo(0, 0); main.focus({ preventScroll: true });
   const finish = ok => {
     const id = exId(x), old = state.srs[id];
-    if (ok && state.rank && (!old || old.due <= day())) state.rank = grow(state.rank);
+    if (ok && (!old || old.due <= day())) state.garden = grow(state.garden, x.area);
     state.srs[id] = schedule(old, ok); if (ok) session.ok++;
     if (last) state.log[day()] = (state.log[day()] || 0) + 1;
     save();
@@ -187,10 +193,10 @@ function drawExercise() {
 function drawDone() {
   const { ok, list, from, stages: before } = session, grown = Object.keys(AREAS).filter(k => stageOf(k) > before[k]), n = streak(state.log); session = null;
   drawChrome('idag');
-  const at = state.rank ? rankIndex(state.rank) : 0, up = state.rank && at > rankIndex(from);
+  const at = rankIndex(score()), up = state.profile && at > rankIndex(from);
   const how = ok === list.length ? 'Alt satt!' : ok >= list.length / 2 ? 'Bra jobbet!' : 'Bra at du øvde!';
-  main.innerHTML = `<div class="stage">${state.rank ? person(at) : ''}<h1>${up ? 'Nytt antrekk! Du er ' + RANKS[at].name.toLowerCase() : how}</h1>
-    ${state.rank ? bar(state.rank, up ? { base: RANKS[at].min, growth: 0 } : from) + `<p class="soft">${rankHint(state.rank)}</p>` : `<p class="soft">Du har øvd ${n} ${n === 1 ? 'dag' : 'dager på rad'}.</p>`}</div>
+  main.innerHTML = `<div class="stage">${state.profile ? person(at) : ''}<h1>${up ? 'Nytt antrekk! Du er ' + RANKS[at].name.toLowerCase() : how}</h1>
+    ${state.profile ? bar(score(), up ? RANKS[at].min : from) + `<p class="soft">${hint()}</p>` : `<p class="soft">Du har øvd ${n} ${n === 1 ? 'dag' : 'dager på rad'}.</p>`}</div>
     ${grown.length ? `<div class="grown">${grown.map(k => `<div>${drawPlant(k, stageOf(k))}<strong>${k} vokste!</strong></div>`).join('')}</div>` : ''}<button class="btn" id="home">Ferdig</button>`;
   runBars();
   $('#home').onclick = () => { location.hash = 'idag'; render(); };
