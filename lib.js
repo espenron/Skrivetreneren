@@ -62,7 +62,8 @@ Slik gjør du det:
 3. Vurder disse områdene, og bruk navnene nøyaktig slik: ${Object.keys(AREAS).join(', ')}. Sett nivå med ett av ordene ${Object.keys(LEVELS).join(', ')}. Ta med alle ${Object.keys(AREAS).length} områdene under «Svakheter». «Sterk» betyr like god som en profesjonell skribent, så vær streng.
 4. Vurder hvert område for seg. Jeg kan være sterk i ett og svak i et annet. Se bort fra fagord fra for eksempel økonomi eller teknikk. De skal verken trekke opp eller ned. Skriv ikke tall eller poeng noe sted.
 5. Vær ærlig og konkret. Eksemplene skal være ekte sitater fra meg.
-6. Lag ${Object.keys(AREAS).length * 3} øvelser: tre for hvert område, to av typen «velg» og én av typen «skriv». Bygg dem på ord og temaer jeg faktisk bruker. Bare ett alternativ skal være riktig, og plasseringen av det skal variere.
+6. Lag ${Object.keys(AREAS).length * 3} øvelser: tre for hvert område, to av typen «velg» og én av typen «skriv». Bygg dem på ord og temaer jeg faktisk bruker. Følg norske regler for rettskriving og komma.
+   Bare ett alternativ skal kunne være riktig. Sett hvert alternativ inn i setningen og prøv å forsvare det. Kan flere forsvares, så gjør spørsmålet tydeligere eller bytt alternativer. Spør aldri bare hvilket ord som er «best» eller «mest presist», men si hva ordet skal vise, for eksempel «Hvilket ord viser at hun hadde det travelt?». Riktig svar skal stå på ulik plass.
 7. Bruk enkelt språk som en 12-åring forstår. Hver setning i øvelsene skal ha høyst 15 ord. Be om én ting om gangen, og unngå grammatiske faguttrykk.
 8. Ikke ta med navn, adresser, helseopplysninger eller andre private detaljer.
 ${progress ? `9. Jeg har allerede øvd: ${progress}. Gjør øvelsene litt vanskeligere der det går bra.\n` : ''}
