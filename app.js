@@ -44,6 +44,9 @@ function startSession() { session = { list: pickSession(exercises(), state.srs, 
 
 const plantBar = k => `<i class="grow"><i style="width:${Math.max(6, partOf(STAGES, areaScore(state.garden, k)) * 100)}%"></i></i>`;
 
+// To planter ved siden av hverandre i samme målestokk, så det synes at den neste er større.
+const step = (area, i, fit) => `<div>${drawPlant(area, i, fit)}<em class="kind">${STAGES[i].name}</em></div>`;
+
 const VIEWS = {
   idag() {
     const done = state.log[day()], at = rankIndex(score());
@@ -121,7 +124,7 @@ const VIEWS = {
 };
 function openPlant(area) {
   const w = (state.profile && state.profile.weaknesses.find(x => x.area === area)) || {}, d = $('#sheet');
-  d.innerHTML = `<button class="close" aria-label="Lukk">×</button><div class="stage">${drawPlant(area, stageOf(area))}<h2>${area}</h2><p class="soft">${AREAS[area]}</p><div style="--c:${PLANTS[area].c}">${plantBar(area)}</div><p class="soft">${stageOf(area) === STAGES.length - 1 ? 'Mestret!' : full(area) ? '<a href="#profil">Mål språket på nytt for å vokse mer</a>' : `Nå: ${STAGES[stageOf(area)].name.toLowerCase()}. Neste: ${STAGES[stageOf(area) + 1].name.toLowerCase()}.`}</p></div>
+  d.innerHTML = `<button class="close" aria-label="Lukk">×</button><div class="stage">${stageOf(area) === STAGES.length - 1 ? `<div class="pair">${step(area, stageOf(area))}</div>` : `<div class="pair ahead">${step(area, stageOf(area), stageOf(area) + 1)}${step(area, stageOf(area) + 1, stageOf(area) + 1)}</div>`}<h2>${area}</h2><p class="soft">${AREAS[area]}</p><div style="--c:${PLANTS[area].c}">${plantBar(area)}</div><p class="soft">${stageOf(area) === STAGES.length - 1 ? 'Mestret!' : full(area) ? '<a href="#profil">Mål språket på nytt for å vokse mer</a>' : 'Neste plante er enda større.'}</p></div>
     ${w.example ? '' : `<p class="bubble you"><small>Slik</small>${EXAMPLES[area][0]}</p><p class="bubble try"><small>Bedre slik</small>${EXAMPLES[area][1]}</p>`}
     ${w.example ? `<p class="bubble you"><small>Du skrev</small>${esc(w.example)}</p>` : ''}${w.example && w.better ? `<p class="bubble try"><small>Prøv heller</small>${esc(w.better)}</p>` : ''}
     ${w.why ? `<details><summary>Hvorfor?</summary><p>${esc(w.why)}</p></details>` : ''}<button class="btn" id="water">Øv på dette</button>`;
@@ -197,7 +200,7 @@ function drawDone() {
   const how = ok === list.length ? 'Alt satt!' : ok >= list.length / 2 ? 'Bra jobbet!' : 'Bra at du øvde!';
   main.innerHTML = `<div class="stage">${state.profile ? person(at) : ''}<h1>${up ? 'Nytt antrekk! Du er ' + RANKS[at].name.toLowerCase() : how}</h1>
     ${state.profile ? bar(score(), up ? RANKS[at].min : from) + `<p class="soft">${hint()}</p>` : `<p class="soft">Du har øvd ${n} ${n === 1 ? 'dag' : 'dager på rad'}.</p>`}</div>
-    ${grown.length ? `<div class="grown">${grown.map(k => `<div>${drawPlant(k, stageOf(k))}<strong>${k} vokste til ${STAGES[stageOf(k)].name.toLowerCase()}!</strong></div>`).join('')}</div>` : ''}<button class="btn" id="home">Ferdig</button>`;
+    ${grown.length ? `<div class="grown">${grown.map(k => `<div><div class="pair">${step(k, before[k], stageOf(k))}${step(k, stageOf(k), stageOf(k))}</div><strong>${k} vokste til ${STAGES[stageOf(k)].name.toLowerCase()}!</strong></div>`).join('')}</div>` : ''}<button class="btn" id="home">Ferdig</button>`;
   runBars();
   $('#home').onclick = () => { location.hash = 'idag'; render(); };
 }
