@@ -1,5 +1,5 @@
 const STORE = 'skrivetreneren-v1';
-const fresh = () => ({ profile: null, focus: null, log: {}, srs: {}, rank: null, look: { skin: 1, hair: 0 } });
+const fresh = () => ({ profile: null, focus: null, log: {}, srs: {}, rank: null, look: { skin: 1, hair: 0 }, step: 1, ai: null });
 let state = fresh();
 try { state = { ...state, ...JSON.parse(localStorage.getItem(STORE) || '{}') }; } catch { /* starter på nytt */ }
 if (state.profile && !state.rank) state.rank = measure(null, state.profile);
@@ -10,8 +10,10 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const main = $('#main');
 const person = (i, locked) => drawPerson(i, state.look, locked);
 const levelWord = n => n <= 2 ? 'Øv mest på dette' : n === 3 ? 'På god vei' : 'Dette kan du';
-const TABS = { idag: 'I dag', oversikt: 'Oversikt', fokus: 'Fokus', profil: 'Profil' };
-let session = null, toastTimer;
+const TABS = { idag: 'I dag', spraket: 'Språket mitt', karakter: 'Karakter' };
+const AIS = { ChatGPT: 'https://chatgpt.com/', Claude: 'https://claude.ai/new', Gemini: 'https://gemini.google.com/app', 'En annen': null };
+const touch = matchMedia('(pointer: coarse)').matches;
+let session = null, toastTimer, copied = false;
 
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => e.classList.remove('on'), 2200); }
 async function copy(text) {
@@ -20,7 +22,8 @@ async function copy(text) {
     const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select();
     try { ok = document.execCommand('copy'); } catch { /* håndteres under */ } t.remove();
   }
-  toast(ok ? 'Kopiert' : 'Kunne ikke kopiere. Marker teksten og kopier selv.');
+  toast(ok ? 'Kopiert' : 'Kunne ikke kopiere. Prøv igjen.');
+  return ok;
 }
 const suggested = () => state.profile ? state.profile.weaknesses.slice(0, 3).map(w => w.area) : [];
 const focus = () => state.focus || suggested()[0] || 'Presisjon';
@@ -28,83 +31,101 @@ const exercises = () => [...(state.profile ? state.profile.exercises : []), ...B
 const learned = area => { const e = Object.entries(state.srs).filter(([k]) => k.startsWith(area + '|')); return { done: e.length, ok: e.filter(([, v]) => v.box > 0).length }; };
 const progressText = () => Object.keys(AREAS).map(a => [a, learned(a)]).filter(([, l]) => l.done).map(([a, l]) => `${a} (${l.ok >= l.done / 2 ? 'går bra' : 'trenger mer øving'})`).join(', ');
 
+// Viser hvor langt det er til neste yrke. Bevisst uten tall og prosent.
+const bar = (rank, from = rank) => `<div class="level" role="img" aria-label="${rankHint(rank)}"><div class="track"><i style="width:${fill(from)}%" data-to="${fill(rank)}"></i></div><span>${rankIndex(rank) === RANKS.length - 1 ? 'Toppen' : 'Neste nivå'}</span></div>`;
+const fill = rank => Math.max(5, rankPart(rank) * 100);
+const runBars = () => setTimeout(() => main.querySelectorAll('[data-to]').forEach(b => { b.style.width = b.dataset.to + '%'; }), 250);
+function choose(area) { state.focus = area; save(); toast('Du øver på ' + area.toLowerCase()); location.hash = 'idag'; }
+
 const VIEWS = {
   idag() {
-    const done = state.log[day()], f = focus();
-    main.innerHTML = `<h1>${done ? 'Dagens økt er gjort' : 'Klar for dagens økt?'}</h1>
-      <p class="soft">${done ? 'Kom tilbake i morgen, eller ta en runde til.' : 'Fem korte øvelser. Det tar omtrent fem minutter.'}</p>
-      ${state.rank ? `<a class="card hero" href="#karakter">${person(rankIndex(state.rank))}<span><span class="soft">Du skriver som en</span><strong class="job">${RANKS[rankIndex(state.rank)].name}</strong><span class="soft">${rankHint(state.rank)}</span><span class="fake-link">Se garderoben</span></span></a>`
-        : `<div class="card hero">${person(0, true)}<span><strong class="job">Hvem er du?</strong><span class="soft">Lag en skriveprofil, så får du en karakter med et yrke som passer språket ditt.</span><a class="fake-link" href="#profil">Lag skriveprofil</a></span></div>`}
-      <div class="card"><div class="row"><strong>Fokus: ${f}</strong><a class="link" href="#fokus">Bytt</a></div><p class="soft">${AREAS[f]}</p>
-      <button class="btn" id="start">${done ? 'Ta en økt til' : 'Start økten'}</button></div>`;
-    $('#start').onclick = () => { session = { list: pickSession(exercises(), state.srs, focus()), i: 0, ok: 0, from: state.rank ? rankIndex(state.rank) : 0 }; drawExercise(); };
+    const done = state.log[day()], at = state.rank && rankIndex(state.rank);
+    main.innerHTML = `<div class="stage home">${state.rank ? `<a href="#karakter">${person(at)}</a><h1>${RANKS[at].name}</h1>${bar(state.rank)}<p class="soft">${state.rank.growth >= GROWTH_CAP && at < RANKS.length - 1 ? `<a href="#profil">${rankHint(state.rank)}</a>` : rankHint(state.rank)}</p>`
+      : `${person(0, true)}<h1>Hvem er du?</h1><p class="soft">Finn karakteren som passer språket ditt.</p>`}</div>
+      ${state.rank ? '' : '<a class="btn" href="#profil">Finn karakteren min</a>'}
+      <button class="btn ${state.rank ? '' : 'alt'}" id="start">${done ? 'Øv mer' : 'Start dagens øving'}</button>
+      <p class="center soft">Du øver på <a href="#spraket">${focus().toLowerCase()}</a></p>`;
+    $('#start').onclick = () => { session = { list: pickSession(exercises(), state.srs, focus()), i: 0, ok: 0, from: state.rank }; drawExercise(); };
   },
-  oversikt() {
-    const p = state.profile;
-    if (!p) { main.innerHTML = `<h1>Ingen profil ennå</h1><p>Når du har laget en skriveprofil, ser du styrker og svakheter her, med eksempler fra dine egne tekster.</p><a class="btn" href="#profil">Lag skriveprofil</a>`; return; }
-    main.innerHTML = `<h1>Slik skriver du</h1>${p.summary ? `<p>${esc(p.summary)}</p>` : ''}
-      ${p.strengths.length ? `<h2>Styrker</h2><ul>${p.strengths.map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
-      <h2>Dette kan du jobbe med</h2>${p.weaknesses.map(w => { return `<section class="card">
-        <div class="row"><strong>${w.area}</strong><span class="tag">${levelWord(w.level)}</span></div>
-        <p>${esc(w.why)}</p>${w.example ? `<p class="soft">Du skrev</p><p><mark>${esc(w.example)}</mark></p>` : ''}${w.better ? `<p class="soft">Prøv heller</p><p>${esc(w.better)}</p>` : ''}
-        <button class="link" data-focus="${w.area}">${focus() === w.area ? 'Dette er fokuset ditt' : 'Jobb med dette'}</button></section>`; }).join('')}`;
-    main.querySelectorAll('[data-focus]').forEach(b => b.onclick = () => { state.focus = b.dataset.focus; save(); toast('Fokus: ' + state.focus); location.hash = 'idag'; });
-  },
-  fokus() {
-    const s = suggested(), rest = Object.keys(AREAS).filter(a => !s.includes(a));
-    const pick = a => { const w = state.profile && state.profile.weaknesses.find(x => x.area === a); return `<button class="pick" data-a="${a}" aria-pressed="${focus() === a}"><strong>${a}</strong><span class="soft">${s.includes(a) && w.why ? esc(w.why) : AREAS[a]}</span></button>`; };
-    main.innerHTML = `<h1>Hva vil du jobbe med?</h1><p class="soft">Du kan bytte når som helst.</p>
-      ${s.length ? `<h2>Foreslått for deg</h2>${s.map(pick).join('')}<h2>Andre områder</h2>` : ''}${rest.map(pick).join('')}`;
-    main.querySelectorAll('.pick').forEach(b => b.onclick = () => { state.focus = b.dataset.a; save(); toast('Fokus: ' + state.focus); location.hash = 'idag'; });
+  spraket() {
+    const p = state.profile, weak = p ? p.weaknesses : [], names = weak.map(w => w.area);
+    const areas = [...weak, ...Object.keys(AREAS).filter(a => !names.includes(a)).map(area => ({ area }))];
+    main.innerHTML = `<h1>Hva vil du øve på?</h1>${p ? '<p class="soft">Øverst ligger det du bør øve mest på.</p>' : ''}
+      ${areas.map(w => `<details class="card area ${focus() === w.area ? 'now' : ''}"><summary><span><strong>${w.area}</strong><span class="soft">${AREAS[w.area]}</span></span>${focus() === w.area ? '<span class="tag on">Valgt</span>' : w.level ? `<span class="tag">${levelWord(w.level)}</span>` : ''}</summary>
+        ${w.why ? `<p>${esc(w.why)}</p>` : ''}${w.example ? `<p class="soft">Du skrev</p><p><mark>${esc(w.example)}</mark></p>` : ''}${w.better ? `<p class="soft">Prøv heller</p><p>${esc(w.better)}</p>` : ''}
+        <button class="btn" data-focus="${w.area}">Øv på dette</button></details>`).join('')}
+      ${p && p.strengths.length ? `<details class="card area"><summary><strong>Dette er du god på</strong></summary><ul>${p.strengths.map(s => `<li>${esc(s)}</li>`).join('')}</ul></details>` : ''}
+      <a class="btn alt" href="#profil">${p ? 'Mål språket på nytt' : 'Finn karakteren min'}</a>
+      <p class="center soft small">Alt lagres bare på denne enheten. <button class="link" id="reset">Slett alt</button></p>`;
+    main.querySelectorAll('[data-focus]').forEach(b => b.onclick = () => choose(b.dataset.focus));
+    $('#reset').onclick = () => { if (confirm('Slette karakteren og all fremgang? Dette kan ikke angres.')) { state = fresh(); save(); location.hash = 'idag'; render(); toast('Alt er slettet'); } };
   },
   karakter() {
-    if (!state.rank) { location.hash = 'profil'; return; }
-    const at = rankIndex(state.rank), r = RANKS[at];
-    main.innerHTML = `<div class="stage">${person(at)}<h1>${r.name}</h1><p>${r.line}</p><p class="soft">${rankHint(state.rank)}</p></div>
-      <h2>Utseende</h2><div class="looks">${SKINS.map((c, i) => `<button class="dot" data-skin="${i}" style="background:${c}" aria-label="Hudfarge ${i + 1}" aria-pressed="${state.look.skin === i}"></button>`).join('')}</div>
-      <div class="looks">${HAIRS.map((h, i) => `<button class="chip" data-hair="${i}" aria-pressed="${state.look.hair === i}">${h}</button>`).join('')}</div>
-      <h2>Garderoben</h2><div class="closet">${RANKS.map((x, i) => `<div class="card ${i === at ? 'now' : ''}">${person(i, i > at)}<strong>${i > at ? 'Ikke låst opp' : x.name}</strong></div>`).join('')}</div>
-      <p class="soft">Yrkene er bare på lek. De sier noe om hvordan du formulerer deg, ikke om hvor flink du er i en jobb.</p>`;
-    const redraw = () => { save(); const y = scrollY; VIEWS.karakter(); scrollTo(0, y); };
+    if (!state.rank) { VIEWS.idag(); return; }
+    const at = rankIndex(state.rank), x = RANKS[at];
+    main.innerHTML = `<div class="stage">${person(at)}<h1>${x.name}</h1><p>${x.line}</p>${bar(state.rank)}</div>
+      <details class="card area" id="looks" ${VIEWS.open ? 'open' : ''}><summary><strong>Endre utseende</strong></summary><div class="looks">${SKINS.map((c, i) => `<button class="dot" data-skin="${i}" style="background:${c}" aria-label="Hudfarge ${i + 1}" aria-pressed="${state.look.skin === i}"></button>`).join('')}</div>
+      <div class="looks">${HAIRS.map((h, i) => `<button class="chip" data-hair="${i}" aria-pressed="${state.look.hair === i}">${h}</button>`).join('')}</div></details>
+      <h2>Garderoben</h2><div class="closet">${RANKS.map((k, i) => `<div class="card ${i === at ? 'now' : ''}">${person(i, i > at)}<strong>${i > at ? 'Låst' : k.name}</strong></div>`).join('')}</div>`;
+    const redraw = () => { save(); const y = scrollY; VIEWS.open = true; VIEWS.karakter(); VIEWS.open = false; scrollTo(0, y); };
     main.querySelectorAll('[data-skin]').forEach(b => b.onclick = () => { state.look.skin = +b.dataset.skin; redraw(); });
     main.querySelectorAll('[data-hair]').forEach(b => b.onclick = () => { state.look.hair = +b.dataset.hair; redraw(); });
   },
+  // Tre korte steg. Steget lagres, fordi mobilen kan laste siden på nytt når man kommer tilbake fra KI-appen.
   profil() {
-    const text = buildPrompt(progressText());
-    main.innerHTML = `<h1>${state.profile ? 'Oppdater skriveprofilen' : 'Lag skriveprofilen din'}</h1>
-      <ol class="steps"><li>Trykk på «Kopier teksten».</li><li>Lim den inn i ChatGPT, Claude eller KI-en du bruker mest, og send.</li><li>Du får en fil tilbake. Last den opp her, eller lim inn svaret.</li></ol>
-      <button class="btn" id="copy">Kopier teksten</button>
-      <details><summary>Se hva du kopierer</summary><pre class="card">${esc(text)}</pre></details>
-      <h2>Legg inn svaret</h2>
-      <label class="btn alt">Last opp .md-fil<input type="file" id="file" accept=".md,.markdown,.txt,text/markdown,text/plain" class="hidden-file"></label>
-      <label for="paste" class="soft">Eller lim inn teksten her</label><textarea id="paste"></textarea>
-      <button class="btn" id="use" disabled>Bruk teksten</button><div id="msg" role="alert"></div>
-      <p class="soft">Profilen og fremgangen lagres bare i denne nettleseren.</p>
-      <button class="link" id="reset">Slett alt</button>`;
-    $('#copy').onclick = () => copy(text);
-    $('#paste').oninput = e => { $('#use').disabled = !e.target.value.trim(); };
-    $('#use').onclick = () => importProfile($('#paste').value);
-    $('#file').onchange = async e => { const f = e.target.files[0]; if (f) importProfile(await f.text()); e.target.value = ''; };
-    $('#reset').onclick = () => { if (confirm('Slette profil og all fremgang? Dette kan ikke angres.')) { state = fresh(); save(); render(); toast('Alt er slettet'); } };
+    const go = n => { state.step = n; save(); VIEWS.profil(); scrollTo(0, 0); };
+    const step = state.ai ? state.step : 1, url = AIS[state.ai], name = url ? state.ai : 'KI-en din';
+    const send = async () => { copied = await copy(buildPrompt(progressText())); go(2); };
+    const top = `<div class="row"><button class="link" id="back">Tilbake</button><span class="dots" role="img" aria-label="Steg ${step} av 3">${[1, 2, 3].map(n => `<i class="${n <= step ? 'on' : ''}"></i>`).join('')}</span></div>`;
+    if (step === 1) {
+      main.innerHTML = `${top}<h1>Hvilken KI bruker du mest?</h1><p class="soft">Den kjenner allerede måten du skriver på.</p>${Object.keys(AIS).map(k => `<button class="pick" data-ai="${k}"><strong>${k}</strong></button>`).join('')}`;
+      main.querySelectorAll('[data-ai]').forEach(b => b.onclick = () => { state.ai = b.dataset.ai; send(); });
+    } else if (step === 2) {
+      main.innerHTML = `${top}<h1>Lim inn og send</h1>${copied ? `<p>Vi har kopiert et spørsmål for deg. ${touch ? 'Hold fingeren i skrivefeltet og velg «Lim inn».' : `Trykk ${/Mac/.test(navigator.platform) ? 'Cmd' : 'Ctrl'} + V i skrivefeltet.`}</p>` : '<p>Kopier spørsmålet først.</p>'}
+        <div class="mock" aria-hidden="true"><div class="field"><mark>Lim inn her</mark><b>↑</b></div></div>
+        ${copied ? (url ? `<a class="btn" id="open" href="${url}" target="_blank" rel="noopener">Åpne ${state.ai}</a>` : '<button class="btn" id="open">Jeg har sendt det</button>') : ''}
+        <button class="btn ${copied ? 'alt' : ''}" id="again">${copied ? 'Kopier på nytt' : 'Kopier spørsmålet'}</button>`;
+      if (copied) $('#open').onclick = () => setTimeout(() => go(3), url ? 400 : 0);
+      $('#again').onclick = send;
+    } else {
+      main.innerHTML = `${top}<h1>Hent svaret</h1><p>Vent til ${name} er ferdig. Trykk på kopier-knappen ved svaret, og kom tilbake hit.</p>
+        <div class="mock" aria-hidden="true"><div class="answer"><span></span><span></span><span></span><mark>Kopier</mark></div></div>
+        <button class="btn" id="paste">Lim inn svaret</button>
+        <div id="manual" hidden><label for="text">Lim inn svaret her</label><textarea id="text"></textarea><button class="btn" id="use">Ferdig</button></div><div id="msg" role="alert"></div>
+        <p class="center"><label class="link file">Fikk du en fil? Velg den her<input type="file" id="file" accept=".md,.markdown,.txt,text/markdown,text/plain" class="hidden-file"></label></p>`;
+      const manual = () => { $('#manual').hidden = false; $('#paste').hidden = true; $('#text').focus(); };
+      $('#paste').onclick = async () => {
+        let t = '';
+        try { t = await navigator.clipboard.readText(); } catch { manual(); return; }
+        if (!importProfile(t)) manual();
+      };
+      $('#use').onclick = () => importProfile($('#text').value);
+      $('#file').onchange = async e => { const f = e.target.files[0]; if (f) importProfile(await f.text()); e.target.value = ''; };
+    }
+    $('#back').onclick = () => { if (step === 1) location.hash = 'idag'; else go(step - 1); };
   }
 };
+VIEWS.oversikt = VIEWS.fokus = VIEWS.spraket; // gamle lenker
 
 function importProfile(md) {
-  const p = parseProfile(md);
+  // Følger spørsmålet med i kopien, ser vi bare på det som kommer etter det.
+  const own = md.includes('Lag en skriveprofil av meg');
+  const p = parseProfile(own ? md.split(FORMAT.split('\n').pop()).slice(1).join('') : md);
   if (!p.weaknesses.length) {
-    $('#msg').innerHTML = `<div class="fb no"><strong>Fant ingen skriveprofil i teksten.</strong><p>Sjekk at hele svaret er med, og at det har overskriften «Svakheter». Du kan også be KI-en om å prøve en gang til.</p></div>`;
-    return;
+    $('#msg').innerHTML = `<div class="fb no"><strong>${own ? 'Dette er spørsmålet, ikke svaret.' : 'Dette ser ikke ut som svaret.'}</strong><p>${own ? 'Send det til KI-en først, og kopier det du får tilbake.' : 'Kopier hele svaret, og prøv igjen.'}</p></div>`;
+    return false;
   }
-  state.profile = p; state.focus = null; state.rank = measure(state.rank, p); save();
-  toast(p.exercises.length ? 'Profilen er klar' : 'Profilen er klar, men uten egne øvelser');
+  state.profile = p; state.focus = null; state.rank = measure(state.rank, p); state.step = 1; save();
+  toast('Her er karakteren din');
   location.hash = 'karakter';
+  return true;
 }
 
 function drawExercise() {
   const x = session.list[session.i], last = session.i === session.list.length - 1;
   $('#nav').hidden = true;
-  main.innerHTML = `<div class="row"><span class="soft">Øvelse ${session.i + 1} av ${session.list.length}: ${x.area}</span><button class="link" id="quit">Avslutt</button></div>
-    <div class="bar"><i style="width:${session.i / session.list.length * 100}%"></i></div>
+  main.innerHTML = `<div class="row"><span class="soft">${x.area}</span><button class="link" id="quit">Avslutt</button></div>
+    <div class="track thin"><i style="width:${session.i / session.list.length * 100}%"></i></div>
     <h1>${esc(x.task)}</h1><p class="quote card">${esc(x.text)}</p><div id="body"></div><div id="fb" aria-live="polite"></div>`;
   $('#quit').onclick = () => { session = null; render(); };
   scrollTo(0, 0); main.focus({ preventScroll: true });
@@ -128,8 +149,8 @@ function drawExercise() {
     });
     return;
   }
-  $('#body').innerHTML = `<p class="soft">Skriv setningen på nytt med dine egne ord. Det finnes flere gode svar.</p><label for="ans"><strong>Ditt svar</strong></label><textarea id="ans"></textarea>
-    <div class="row"><button class="link" id="fill">Hent setningen inn</button>${x.hint ? '<button class="link" id="hint">Vis hint</button>' : ''}</div><div id="tip" aria-live="polite"></div><button class="btn" id="check" disabled>Se et forslag</button>`;
+  $('#body').innerHTML = `<label for="ans"><strong>Skriv den på nytt</strong></label><textarea id="ans"></textarea>
+    <div class="row"><button class="link" id="fill">Start med setningen</button>${x.hint ? '<button class="link" id="hint">Vis hint</button>' : ''}</div><div id="tip" aria-live="polite"></div><button class="btn" id="check" disabled>Se et forslag</button>`;
   $('#ans').oninput = e => { $('#check').disabled = !e.target.value.trim(); };
   $('#fill').onclick = () => { $('#ans').value = x.text; $('#check').disabled = false; $('#ans').focus(); };
   if (x.hint) $('#hint').onclick = () => { $('#tip').innerHTML = `<div class="fb info">${esc(x.hint)}</div>`; $('#hint').remove(); };
@@ -137,8 +158,8 @@ function drawExercise() {
     const a = $('#ans').value.trim();
     $('#ans').readOnly = true; $('#check').remove(); $('#fill').parentElement.remove(); $('#tip').remove();
     $('#fb').innerHTML = `<div class="fb info"><strong>Slik kan det skrives</strong><p>${esc(x.suggestion)}</p><p class="soft">${esc(x.why)}</p></div>
-      <div class="fb info"><strong>Om svaret ditt</strong><ul>${checkText(a, x.text).map(n => `<li>${esc(n)}</li>`).join('')}</ul><button class="link" id="ask">Kopier og spør KI-en din</button></div>
-      <p><strong>Ligner svaret ditt?</strong></p><div class="two"><button class="btn alt" id="again">Nei, øv mer</button><button class="btn" id="good">Ja, det gikk bra</button></div>`;
+      ${checkText(a, x.text).map(n => `<p class="fb info">${esc(n)}</p>`).join('')}
+      <p><strong>Er svaret ditt like tydelig?</strong></p><div class="two"><button class="btn alt" id="again">Nei, øv mer</button><button class="btn" id="good">Ja</button></div><p class="center"><button class="link" id="ask">Kopier svaret og spør KI-en din</button></p>`;
     $('#ask').onclick = () => copy(reviewPrompt(x, a));
     $('#again').onclick = () => { finish(false); next(); };
     $('#good').onclick = () => { finish(true); next(); };
@@ -147,23 +168,24 @@ function drawExercise() {
 function drawDone() {
   const { ok, list, from } = session, n = streak(state.log); session = null;
   drawChrome('idag');
-  const at = state.rank ? rankIndex(state.rank) : 0, up = state.rank && at > from;
-  const how = ok === list.length ? 'Alt satt i dag!' : ok >= list.length / 2 ? 'Bra jobbet! Det meste satt.' : 'Bra at du øvde. Det blir lettere for hver gang.';
-  main.innerHTML = `<div class="stage">${state.rank ? person(at) : ''}<h1>${up ? 'Nytt antrekk! Nå er du ' + RANKS[at].name.toLowerCase() : 'Økten er ferdig'}</h1>
-    <p>${up ? RANKS[at].line : how}</p><p class="soft">Du har øvd ${n} ${n === 1 ? 'dag' : 'dager på rad'}.${ok < list.length ? ' Det du ikke fikk til, kommer tilbake i morgen.' : ''}</p>${state.rank && !up ? `<p class="soft">${rankHint(state.rank)}</p>` : ''}</div>
-    <button class="btn" id="home">Til forsiden</button>`;
+  const at = state.rank ? rankIndex(state.rank) : 0, up = state.rank && at > rankIndex(from);
+  const how = ok === list.length ? 'Alt satt!' : ok >= list.length / 2 ? 'Bra jobbet!' : 'Bra at du øvde!';
+  main.innerHTML = `<div class="stage">${state.rank ? person(at) : ''}<h1>${up ? 'Nytt antrekk! Du er ' + RANKS[at].name.toLowerCase() : how}</h1>
+    ${state.rank ? bar(state.rank, up ? { base: RANKS[at].min, growth: 0 } : from) + `<p class="soft">${rankHint(state.rank)}</p>` : `<p class="soft">Du har øvd ${n} ${n === 1 ? 'dag' : 'dager på rad'}.</p>`}</div>
+    <button class="btn" id="home">Ferdig</button>`;
+  runBars();
   $('#home').onclick = () => { location.hash = 'idag'; render(); };
 }
 function drawChrome(tab) {
   const n = streak(state.log);
   $('#streak').textContent = n ? `${n} ${n === 1 ? 'dag' : 'dager'} på rad` : '';
   $('#nav').hidden = false;
-  $('#nav').innerHTML = Object.entries(TABS).map(([k, t]) => `<a href="#${k}" ${k === tab ? 'aria-current="page"' : ''}>${t}</a>`).join('');
+  $('#nav').innerHTML = Object.entries(TABS).map(([k, t]) => `<a href="#${k}" ${(k === tab || (k === 'spraket' && /oversikt|fokus/.test(tab))) ? 'aria-current="page"' : ''}>${t}</a>`).join('');
 }
 function render() {
   session = null;
-  const tab = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : 'idag';
-  drawChrome(tab); VIEWS[tab](); scrollTo(0, 0);
+  const tab = typeof VIEWS[location.hash.slice(1)] === 'function' ? location.hash.slice(1) : 'idag';
+  drawChrome(tab); $('#nav').hidden = tab === 'profil'; VIEWS[tab](); scrollTo(0, 0);
 }
 addEventListener('hashchange', render);
 render();

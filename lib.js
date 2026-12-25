@@ -55,7 +55,7 @@ function parseProfile(md) {
 }
 
 function buildPrompt(progress) {
-  return `Lag en skriveprofil av meg på norsk, basert på hvordan JEG skriver i samtalene våre. Profilen skal lastes opp i en skrivetrener.
+  return `Lag en skriveprofil av meg på norsk, basert på hvordan JEG skriver i samtalene våre. Profilen skal limes inn i en skrivetrener.
 
 Slik gjør du det:
 1. Bruk bare tekst jeg selv har skrevet, ikke dine egne svar. Bruk minnet ditt og tidligere samtaler hvis du har tilgang til dem.
@@ -67,7 +67,7 @@ Slik gjør du det:
 7. Bruk enkelt språk som en 12-åring forstår. Hver setning i øvelsene skal ha høyst 15 ord. Be om én ting om gangen, og unngå grammatiske faguttrykk.
 8. Ikke ta med navn, adresser, helseopplysninger eller andre private detaljer.
 ${progress ? `9. Jeg har allerede øvd: ${progress}. Gjør øvelsene litt vanskeligere der det går bra.\n` : ''}
-Gi svaret som en nedlastbar fil med navnet skriveprofil.md. Kan du ikke lage filer, så skriv alt i én kodeblokk. Ikke skriv noe annet enn profilen. Følg dette formatet nøyaktig, med ledeteksten først på hver linje:
+Skriv hele svaret i én kodeblokk i chatten, så jeg kan kopiere alt med ett trykk. Ikke lag en fil, og ikke skriv noe utenfor kodeblokken. Følg dette formatet nøyaktig, med ledeteksten først på hver linje:
 
 ${FORMAT}`;
 }
@@ -106,13 +106,11 @@ function schedule(old, ok) {
 }
 function checkText(answer, original) {
   const low = ' ' + answer.toLowerCase().replace(/[.,!?;:«»"]/g, ' ').replace(/\s+/g, ' ') + ' ';
-  const words = s => s.trim().split(/\s+/).filter(Boolean).length;
   const hit = list => list.filter(w => low.includes(' ' + w + ' '));
   const notes = [], v = hit(VAGUE), f = hit(FILLER);
   if (answer.trim().toLowerCase() === original.trim().toLowerCase()) notes.push('Svaret er likt den opprinnelige setningen.');
   if (v.length) notes.push('Kan dette bli mer presist: ' + v.map(w => `«${w}»`).join(', ') + '?');
   if (f.length) notes.push('Trenger du dette: ' + f.map(w => `«${w}»`).join(', ') + '?');
-  notes.push(`Du brukte ${words(answer)} ord. Den opprinnelige hadde ${words(original)}.`);
   return notes;
 }
 
@@ -151,10 +149,15 @@ const rankIndex = r => RANKS.reduce((best, x, i) => (totalScore(r) >= x.min ? i 
 // En ny profil kan løfte karakteren, men aldri senke den.
 const measure = (old, p) => ({ base: Math.max(old ? totalScore(old) : 0, profileScore(p)), growth: 0 });
 const grow = r => ({ ...r, growth: Math.min(GROWTH_CAP, r.growth + GAIN) });
+// Hvor langt man er kommet mot neste yrke, fra 0 til 1.
+function rankPart(r) {
+  const i = rankIndex(r);
+  return i === RANKS.length - 1 ? 1 : (totalScore(r) - RANKS[i].min) / (RANKS[i + 1].min - RANKS[i].min);
+}
 function rankHint(r) {
   const i = rankIndex(r);
   if (i === RANKS.length - 1) return 'Du har nådd toppen.';
-  if (r.growth >= GROWTH_CAP) return 'Lag en ny skriveprofil for å komme videre.';
-  const part = (totalScore(r) - RANKS[i].min) / (RANKS[i + 1].min - RANKS[i].min);
-  return part < 0.35 ? 'Øv litt hver dag for å få neste antrekk.' : part < 0.75 ? 'Du er godt på vei mot neste antrekk.' : 'Neste antrekk er rett rundt hjørnet.';
+  if (r.growth >= GROWTH_CAP) return 'Mål språket på nytt for å komme videre.';
+  const part = rankPart(r);
+  return part < 0.35 ? 'Øv litt hver dag.' : part < 0.75 ? 'Du er godt på vei.' : 'Nesten der!';
 }

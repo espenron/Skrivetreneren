@@ -4,7 +4,7 @@ const HAIRS = ['Kort', 'Langt', 'Knute', 'Krøller'];
 const HAIR = '#3a2a24';
 const suit = (c, shirt, tie) => `<path d="M88 113 L100 148 L112 113Z" fill="${shirt}"/>${tie}<path d="M88 112 L74 122 L97 156 L100 148Z M112 112 L126 122 L103 156 L100 148Z" fill="${c}" stroke="#0003" stroke-width="1.5"/>`;
 const tie = c => `<path d="M96 118h8l-2 6 4 20-6 7-6-7 4-20Z" fill="${c}"/>`;
-const glasses = '<g fill="#fff3" stroke="#26304f" stroke-width="3"><circle cx="86" cy="77" r="12.5"/><circle cx="114" cy="77" r="12.5"/><path d="M98 75h4"/></g>';
+const glasses = '<g fill="none" stroke="#454462" stroke-width="2.4"><circle cx="87" cy="78" r="10.5"/><circle cx="113" cy="78" r="10.5"/><path d="M97.5 77h5"/></g>';
 const OUTFITS = {
   Avisbud: { top: '#e4574c', legs: '#3f5b8c', shoes: '#fff',
     body: '<path d="M72 118 L130 176" stroke="#7a4d2b" stroke-width="6"/><rect x="116" y="164" width="38" height="30" rx="5" fill="#a86b3c"/><path d="M122 164v-14h22v14" fill="#fff" stroke="#9aa3bd" stroke-width="2"/><path d="M127 155h12M127 160h12" stroke="#9aa3bd" stroke-width="2"/>',
@@ -73,11 +73,12 @@ const OUTFITS = {
     body: '<path d="M66 124Q100 102 134 124L148 222H52Z" fill="#23263a"/><path d="M84 114l-8 106M116 114l8 106" stroke="#a3322b" stroke-width="9"/><path d="M88 111h24l-4 14 5 22-13-6-13 6 5-22Z" fill="#fff" stroke="#c5cce0" stroke-width="1.5"/>', face: glasses,
     hand: '<path d="M147 184l12-34" stroke="#a8713f" stroke-width="6" stroke-linecap="round"/><g transform="rotate(20 161 144)"><rect x="143" y="134" width="36" height="19" rx="4" fill="#8a5a32"/><path d="M150 134v19M172 134v19" stroke="#ffd84d" stroke-width="3"/></g>' }
 };
-const INK = '#1d2340';
+const INK = '#454462'; // myk kontur, ikke svart
+const FACE = '#2b2438';
 const TIERS = ['#cdeccf', '#c9dcff', '#e3d2ff', '#ffe08a']; // bakgrunn: bunn, midten, høyt oppe, toppen
 
 // Lager en mørk kopi av en del med tykkere strek. Lagt bak originalen blir den en tegneseriekontur.
-function outline(svg, w = 5) {
+function outline(svg, w = 3) {
   const stack = [{ w: 1 }];
   return svg.replace(/<(\/?)(\w+)([^>]*?)(\/?)>/g, (m, close, tag, attrs, self) => {
     if (close) { stack.pop(); return m; }
@@ -90,18 +91,12 @@ function outline(svg, w = 5) {
     return `<${tag}${rest} fill="${c.fill === 'none' ? 'none' : INK}" stroke="${INK}" stroke-width="${(c.stroke ? c.w : 0) + w}" stroke-linejoin="round"/>`;
   });
 }
-const inked = (svg, w) => svg ? outline(svg, w) + svg : '';
+const inked = (svg, w = 3) => svg ? outline(svg, w) + svg : '';
 
-const MOUTHS = [
-  '<path d="M85 90q15 4 30 0-2 14-15 14T85 90Z" fill="#7c1f2b" stroke="#1d2340" stroke-width="2.5" stroke-linejoin="round"/><path d="M88 92q12 3 24 0l-1 4q-11 2-22 0Z" fill="#fff"/><path d="M93 101q7-5 14 0-7 4-14 0Z" fill="#f08a8a"/>',
-  '<path d="M87 92q13 12 27-1" fill="none" stroke="#1d2340" stroke-width="3.2" stroke-linecap="round"/><path d="M112 88q4 1 4 5" fill="none" stroke="#1d2340" stroke-width="2.6" stroke-linecap="round"/>'
-];
-function face(i) {
-  const eye = x => `<ellipse cx="${x}" cy="77" rx="8.5" ry="10" fill="#fff" stroke="${INK}" stroke-width="2.4"/><circle cx="${x + 1}" cy="78.5" r="5.4" fill="${INK}"/><circle cx="${x + 3}" cy="75.5" r="2" fill="#fff"/><circle cx="${x - 1}" cy="81" r="1" fill="#fff"/>`;
-  return `<path d="M121 45a34 34 0 0 1-9 59 42 42 0 0 0 9-59Z" fill="#0000001f"/><g fill="#f0645a" opacity=".38"><ellipse cx="75" cy="90" rx="6" ry="4"/><ellipse cx="125" cy="90" rx="6" ry="4"/></g>
-    ${eye(86)}${eye(114)}<path d="M78 ${i % 3 === 1 ? 62 : 64}q8-6 15-1M107 63q7-5 15 1" fill="none" stroke="${HAIR}" stroke-width="4" stroke-linecap="round"/>
-    <path d="M98 85q3 3 5 0" fill="none" stroke="#0007" stroke-width="2.4" stroke-linecap="round"/>${MOUTHS[i % 2]}`;
-}
+// Enkelt og vennlig ansikt: små mørke øyne, rolig smil og litt rødme. Ingen hvite øyne eller tenner.
+const face = () => `<g fill="#f28b7d" opacity=".4"><ellipse cx="77" cy="88" rx="6.5" ry="4"/><ellipse cx="123" cy="88" rx="6.5" ry="4"/></g>
+  <g fill="${FACE}"><ellipse cx="87" cy="78" rx="4" ry="5.2"/><ellipse cx="113" cy="78" rx="4" ry="5.2"/></g><g fill="#fff"><circle cx="88.5" cy="76" r="1.5"/><circle cx="114.5" cy="76" r="1.5"/></g>
+  <path d="M92 88q8 7 16 0" fill="none" stroke="${FACE}" stroke-width="2.8" stroke-linecap="round"/>`;
 
 function drawPerson(i, look, locked) {
   const o = OUTFITS[RANKS[i].name], skin = SKINS[look.skin] || SKINS[1], wave = i % 2 === 0 || i === RANKS.length - 1;
@@ -109,15 +104,15 @@ function drawPerson(i, look, locked) {
   const back = ['', `<path d="M64 66q0-32 36-32t36 32v46q-9 6-18 2-18 6-36 0-9 4-18-2Z" fill="${HAIR}"/>`, o.hat ? `<circle cx="138" cy="92" r="12" fill="${HAIR}"/>` : `<circle cx="100" cy="30" r="14" fill="${HAIR}"/>`,
     `<g fill="${HAIR}"><circle cx="69" cy="60" r="15"/><circle cx="131" cy="60" r="15"/><circle cx="65" cy="80" r="11"/><circle cx="135" cy="80" r="11"/>${o.hat ? '' : '<circle cx="82" cy="43" r="15"/><circle cx="100" cy="37" r="15"/><circle cx="118" cy="43" r="15"/>'}</g>`][look.hair] || '';
   const arm = d => inked(`<path d="${d}" fill="none" stroke="${o.top}" stroke-width="17" stroke-linecap="round"/>`);
-  const hand = (x, y, t) => inked(`<g fill="${skin}"><circle cx="${x + t}" cy="${y - 7}" r="4.5"/><circle cx="${x}" cy="${y}" r="10"/></g>`, 4.5);
-  const headUp = part => `<g transform="translate(-30 -31.2) scale(1.3)">${part}</g>`; // stort hode, festet i haken
-  return `<svg class="person${locked ? ' locked' : ''}" viewBox="6 -22 188 262" role="img" aria-label="${locked ? 'Ukjent karakter' : RANKS[i].name}">
+  const hand = (x, y, t) => inked(`<g fill="${skin}"><circle cx="${x + t}" cy="${y - 7}" r="4.5"/><circle cx="${x}" cy="${y}" r="10"/></g>`);
+  const headUp = part => `<g transform="translate(-15 -15.6) scale(1.15)">${part}</g>`; // litt stort hode, festet i haken
+  return `<svg class="person${locked ? ' locked' : ''}" viewBox="10 -4 180 244" role="img" aria-label="${locked ? 'Ukjent karakter' : RANKS[i].name}">
     ${locked ? '' : `<circle cx="100" cy="124" r="90" fill="${TIERS[i === RANKS.length - 1 ? 3 : Math.floor(i / 7)]}"/>`}<ellipse cx="100" cy="233" rx="48" ry="5" fill="#0002"/>
-    ${headUp(inked(back, 4))}
+    ${headUp(inked(back))}
     ${inked(`<path d="M87 172v50M113 172v50" stroke="${o.legs}" stroke-width="20"/>`)}${inked(`<path d="M66 232q0-15 17-15h14v15ZM134 232q0-15-17-15h-14v15Z" fill="${o.shoes}"/>`)}
     ${inked(`<path d="M90 98h20v20H90Z" fill="${skin}"/>`)}${inked(`<path d="M66 124Q100 102 134 124L138 180H62Z" fill="${o.top}"/>${o.body || ''}`)}
     ${arm(wave ? 'M71 130Q50 146 36 124' : 'M71 130Q50 148 54 170')}${wave ? hand(31, 111, 8) : hand(55, 181, 8)}
     ${arm('M129 130Q148 148 146 168')}
-    ${headUp(inked(`<g fill="${skin}"><circle cx="66" cy="78" r="7"/><circle cx="134" cy="78" r="7"/><ellipse cx="100" cy="73" rx="35" ry="33"/></g>`, 4) + face(i) + inked(cap, 3.5) + (o.face || '') + inked(o.hat, 4))}
-    ${inked(o.hand, 4)}${hand(147, 181, -8)}${inked(o.front)}</svg>`;
+    ${headUp(inked(`<g fill="${skin}"><circle cx="66" cy="78" r="7"/><circle cx="134" cy="78" r="7"/><ellipse cx="100" cy="73" rx="35" ry="33"/></g>`) + face() + inked(cap, 2) + (o.face || '') + inked(o.hat))}
+    ${inked(o.hand)}${hand(147, 181, -8)}${inked(o.front)}</svg>`;
 }
